@@ -22,8 +22,8 @@ Durable decisions that apply across all phases:
     - `/collections/new/`, `/collections/<pk>/edit/`, `/collections/<pk>/delete/` (the last one has a confirmation page).
   - API under `/api/`:
     - `/api/saved-games/` and `/api/saved-games/<pk>/`, with actions `/obtain/`, `/unobtain/`, `/refresh-price/`.
+    - `/api/saved-games/<pk>/price-history/`: read-only history of the saved game's `Game`. Addressed by the SavedGame pk, so another user's record returns 404 like every other endpoint.
     - `/api/collections/` and `/api/collections/<pk>/`.
-    - `/api/games/<pk>/price-history/`: read-only.
     - `/api/search/?q=<title>`: live search.
 - **Models** (all in `games`):
   - `Game`: shared by all users.
@@ -297,8 +297,9 @@ Add a session-authenticated API under `/api/`, limited to the requesting user's 
   - Create from a CheapShark game ID only. The server fetches the title, price and other details itself.
   - Retrieve, update (priority, notes, collections, rating, status) and delete.
 - **Saved-game actions:** obtain, unobtain and refresh-price.
+- **Saved-game price history:** read-only, at `/api/saved-games/<pk>/price-history/`.
 - **Collections:** full create, read, update and delete.
-- **Read-only:** price history for a game, and live search.
+- **Read-only:** live search.
 
 The serializers enforce the state and rating rules. Validation errors name the invalid field. A provider outage returns 503 with a `detail` message.
 

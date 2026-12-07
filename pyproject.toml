@@ -10,4 +10,14 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytailwindcss>=0.4.2",
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "responses>=0.26.3",
+    "ruff>=0.17.6",
 ]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "DJ"]

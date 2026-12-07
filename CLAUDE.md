@@ -15,11 +15,25 @@ A Django web app where signed-in users keep a PC game wishlist, track prices acr
 
 - One Django project (settings package `config`) with two apps: `accounts` (sign-up) and `games` (everything else).
 - Providers: CheapShark is required (search, current deals, USD). IsThereAnyDeal is optional (historical lows) and must degrade gracefully when it fails.
-- Pages and API both use Django session auth. Everything requires login, and every queryset is scoped to the requesting user, so another user's record returns 404.
+- Pages and API both use Django session auth. Everything except sign-up and login requires login, and every queryset is scoped to the requesting user, so another user's record returns 404.
 - Provider client, price refresh, state transitions and saved-game filtering are shared by pages and API. Views and viewsets stay thin.
-- Provider failures become plain-language messages (Django messages on pages, 503 from the API), never error pages.
+- Provider failures become plain-language messages, never error pages. A CheapShark failure aborts the action (Django message on pages, 503 with `detail` from the API). An ITAD failure never blocks: the action succeeds with a warning.
 - Prices refresh only when the user asks. No background jobs, schedulers or management commands for refreshing.
 - Tests never call the real provider APIs.
+- Reuse `request_json` and `ApiError` from `scripts/check_apis.py`: move them into the `games` service layer instead of writing a new HTTP client.
+- `SECRET_KEY` is required: startup must fail with a clear error when it is missing from `.env`.
+
+## Provider terms
+
+- Call CheapShark only for user searches and for games users have saved. Never bulk-fetch or cache its catalog.
+- Every Buy link goes through CheapShark's redirect URL with the deal ID.
+- Show IsThereAnyDeal values unchanged, and link to IsThereAnyDeal.com wherever its data appears.
+
+## Data rules
+
+- `SavedGame.game` uses `on_delete=PROTECT`. Games nobody has saved are kept with their price history.
+- A database check constraint, plus model and serializer validation, controls which fields each state may have: priority only on wishlist games; rating, completion status and obtained date only on obtained games. Change state only through `mark_obtained()` / `mark_wishlist()`.
+- A game can be refreshed at most once every 15 minutes. A new `PriceSnapshot` is saved only when the cheapest price changes (plus one when the game is first saved).
 
 ## References
 

@@ -117,7 +117,7 @@ A DRF JSON API exposes the same data and actions for the signed-in user.
 56. As an API client, I want to read, update (priority, notes, collections, rating, status) and delete my saved games, so that I can manage them without the pages.
 57. As an API client, I want obtain, unobtain and refresh-price actions on a saved game, so that state changes follow the same rules as the pages.
 58. As an API client, I want to create, read, update and delete my collections, so that I can organise games through the API.
-59. As an API client, I want a read-only price history for a game, so that I can show price trends.
+59. As an API client, I want a read-only price history for each of my saved games, so that I can show price trends.
 60. As an API client, I want a live game search endpoint, so that I can find games to save.
 61. As an API client, I want a 503 response with a readable "detail" message when a provider is down, and validation errors that name the invalid field, so that I can handle failures.
 
@@ -260,7 +260,7 @@ A DRF JSON API exposes the same data and actions for the signed-in user.
   - saved games: list (with the same search, filter, sort and pagination as the pages), create, retrieve, update, delete
   - saved-game actions: obtain, unobtain, refresh-price
   - collections: list, create, retrieve, update, delete
-  - a game's price history (read-only)
+  - a saved game's price history (read-only), addressed by the saved game so another user's record returns 404
   - live game search
 - Creating a saved game accepts only a CheapShark game ID. The server fetches the title, price and other details itself.
 - Page-number pagination with 10 per page.
@@ -313,5 +313,5 @@ A DRF JSON API exposes the same data and actions for the signed-in user.
 - **ITAD lookup endpoint:** matching by Steam app ID relies on ITAD's game lookup endpoint, which has not been tested yet. Add a check for it to the existing API access-check script before building the matching code.
 - **Sparse price history:** refreshes happen only when a user clicks, so history will be sparse for many games, often only 1–3 rows. The table display and change badges were chosen with that in mind.
 - **UI reference:** a throwaway UI prototype in the repo's prototypes folder shows the three pages in the chosen style (Browse games, My games, Game detail), with toggles to simulate provider outages. Use it as the visual reference for the templates. The earlier layout comparison sits next to it.
-- **Before building:** the existing access-check script has 11 Ruff findings (style only, no functional bugs), which the user plans to fix. Regenerating the ITAD API key is recommended, because it was exposed in an earlier session.
+- **Before building:** the access-check script's 11 Ruff findings were fixed and the ITAD API key was regenerated (both 2026-12-07).
 - **Design history:** the design decisions came from a grill-me session logged in the project's prompt log (2026-12-07 entry), which records where the user chose differently from a recommendation.
