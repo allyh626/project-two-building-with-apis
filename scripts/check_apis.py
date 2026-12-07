@@ -17,7 +17,7 @@ into the Django app (for example a services.py) later. All printing is in main()
 import argparse
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import requests
 from dotenv import load_dotenv
@@ -52,12 +52,16 @@ def request_json(provider, method, url, headers, params=None, json_body=None):
         response = requests.request(
             method, url, headers=headers, params=params, json=json_body, timeout=TIMEOUT_SECONDS
         )
-    except requests.exceptions.Timeout:
-        raise ApiError(f"{provider} did not respond within {TIMEOUT_SECONDS}s. Try again shortly.")
-    except requests.exceptions.ConnectionError:
-        raise ApiError(f"Could not connect to {provider}. Check your internet connection.")
+    except requests.exceptions.Timeout as exc:
+        raise ApiError(
+            f"{provider} did not respond within {TIMEOUT_SECONDS}s. Try again shortly."
+        ) from exc
+    except requests.exceptions.ConnectionError as exc:
+        raise ApiError(
+            f"Could not connect to {provider}. Check your internet connection."
+        ) from exc
     except requests.exceptions.RequestException as exc:
-        raise ApiError(f"Request to {provider} failed: {exc}")
+        raise ApiError(f"Request to {provider} failed: {exc}") from exc
 
     status = response.status_code
     if status in (401, 403):
@@ -73,14 +77,18 @@ def request_json(provider, method, url, headers, params=None, json_body=None):
         when = f"in {wait}s" if wait else "in a few minutes"
         raise ApiError(f"{provider} rate-limited us (429). Try again {when}.")
     if status >= 500:
-        raise ApiError(f"{provider} had a server error ({status}). It's on their end; try again later.")
+        raise ApiError(
+            f"{provider} had a server error ({status}). It's on their end; try again later."
+        )
     if status >= 400:
         raise ApiError(f"{provider} rejected the request ({status}).{describe_body(response)}")
 
     try:
         return response.json()
-    except ValueError:
-        raise ApiError(f"{provider} sent a response that isn't valid JSON (status {status}).")
+    except ValueError as exc:
+        raise ApiError(
+            f"{provider} sent a response that isn't valid JSON (status {status})."
+        ) from exc
 
 
 def describe_body(response):
@@ -121,7 +129,9 @@ def cheapshark_store_names(headers):
 
 def cheapshark_prices(game_id, headers):
     """Return {"title", "cheapest_ever", "cheapest_ever_date", "deals": [...]} for one game."""
-    data = request_json("CheapShark", "GET", f"{CHEAPSHARK_BASE}/games", headers, params={"id": game_id})
+    data = request_json(
+        "CheapShark", "GET", f"{CHEAPSHARK_BASE}/games", headers, params={"id": game_id}
+    )
     stores = cheapshark_store_names(headers)
     ever = data.get("cheapestPriceEver") or {}
     deals = [
@@ -217,7 +227,8 @@ def run_cheapshark(title, headers):
     if details["cheapest_ever"]:
         date = ""
         if details["cheapest_ever_date"]:
-            date = datetime.fromtimestamp(details["cheapest_ever_date"], tz=timezone.utc).strftime(" on %Y-%m-%d")
+            lowest_at = datetime.fromtimestamp(details["cheapest_ever_date"], tz=UTC)
+            date = lowest_at.strftime(" on %Y-%m-%d")
         print(f"  Cheapest ever: ${details['cheapest_ever']}{date}")
     print_deals(details["deals"])
     return "OK"
@@ -248,7 +259,9 @@ def get_title(cli_title):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Check that CheapShark and IsThereAnyDeal are reachable.")
+    parser = argparse.ArgumentParser(
+        description="Check that CheapShark and IsThereAnyDeal are reachable."
+    )
     parser.add_argument("title", nargs="?", help="game title to search for")
     args = parser.parse_args()
 
@@ -258,7 +271,10 @@ def main():
         print("\nNo title entered. Exiting.")
         return 1
     if not title:
-        print("Please enter a game title, e.g.: uv run python scripts/check_apis.py \"hollow knight\"")
+        print(
+            "Please enter a game title, e.g.: "
+            'uv run python scripts/check_apis.py "hollow knight"'
+        )
         return 1
 
     load_dotenv()
@@ -273,7 +289,10 @@ def main():
         results["CheapShark"] = "FAILED"
 
     if not api_key:
-        print(f"\n=== IsThereAnyDeal ===\nSkipped: no ITAD_API_KEY in .env. Register an app to get one: {ITAD_DOCS}")
+        print(
+            "\n=== IsThereAnyDeal ===\nSkipped: no ITAD_API_KEY in .env."
+            f" Register an app to get one: {ITAD_DOCS}"
+        )
         results["ITAD"] = "SKIPPED (no key)"
     else:
         try:
