@@ -28,6 +28,101 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-07 — Grilled the app design (23 decisions) and prototyped the UI: top nav + card grid, Tailwind + daisyUI local build
+
+Session ran 2026-12-04 to 2026-12-07.
+
+### Prompts
+1. `/grill-me` This media wishlist application will allow users to search for online media available for sale, as well as any market price changes for items that have been added to their wishlist. The tech stack for this project will require the use of django, djangos  REST framework (DRF), SQLite, uv, and Ruff. The chosen external APIs will be used to allow users to browse items and save them to a wishlist, users can leave comments/notes on items added to their wishlist, or make different wishlist collections, add priority rankings to wishlist items, and a section with obtained items from the wishlist with ratings, notes, and a status on the completion of a form of media. Users will be able to browse their saved items with search, filering, and sorting options as well as pagination to keep long lists simple, these features will operate on locally saved data. Users must sign in to manage their saved data, useful messages are shown when the provider is unavailable or when a request fails.
+2. yes pc games to search from the chose API, option a *(Q1: media scope)*
+3. yes option a, using django and a DRF API *(Q2: templates + DRF API)*
+4. yes option a *(Q3: shared Game + per-user record)*
+5. yes option a seems the easiest *(Q4: one record with a state field)*
+6. i agree with option a, and i like those two rules yes *(Q5: collections)*
+7. a, one text field per saved game *(Q6: notes)*
+8. yes option a, high medium low *(Q7: priority)*
+9. i like option a, could you also add an "endless" option to that progress set? *(Q8: completion status)*
+10. half stars from .5 to 5 and it is not required *(Q9: rating)*
+11. i choose option a and accept those two rules *(Q10: price refresh)*
+12. option a, cheapest price and store the itad low *(Q11: what a snapshot stores)*
+13. yes option a *(Q12: CheapShark → ITAD matching)*
+14. yes option a with those rules *(Q13: partial provider failure)*
+15. i like option a *(Q14: search/filter/sort/pagination)*
+16. yes option a, and search requires login *(Q15: auth)*
+17. yes i like a *(Q16: DRF API scope)*
+18. i like the setup for a, and yes i accept those constraints *(Q17: app layout + DB constraints)*
+19. yes i choose b *(Q18: testing)*
+20. yes option a *(Q19: settings, secrets, Ruff)*
+21. i like option a *(Q20: save flow)*
+22. option a and i agree with those rules *(Q21: delete rules)*
+23. go with option a *(Q22: wishlist ↔ obtained transitions)*
+24. i like the history table option *(Q23: showing price changes)*
+25. `/prototype` can you prototype the game wishlist UI layout?
+26. *(interrupted the agent mid-question)* `/prototype` can you prototype the decicions weve made that contribute to the game wishlist UI layout?
+27. *(answered a question: CSS approach)* i would like to use tailwind css and daisy ui but instead of using the cdn version i would like it to use alocal build setup
+28. javascript can be used if you feel its necessary, i would like a top nav and card grid for browsing games which include a link to the wishlist and its details
+29. okay perfect i tested the prototype and it is similar to what i imagined for the app, can you update prompts.md with our decisions this session and label the commit "Grill me and prototype sessions"
+
+### Summary
+- **Outcome:**
+  - **Design decisions (grill-me, 23 questions):**
+    - **Scope:** PC games only, via CheapShark (required) + IsThereAnyDeal (ITAD, optional extra).
+    - **Architecture:** Django template pages + a DRF API at `/api/`, both using session auth. Project `config/` with two apps, `accounts/` and `games/`.
+    - **Models:**
+      - Shared `Game` (unique `cheapshark_id`, `itad_id`, latest current/retail price, historical low + its source) with `PriceSnapshot` history.
+      - Per-user `SavedGame` with `state = wishlist | obtained`, `UniqueConstraint(user, game)`.
+      - `Collection` many-to-many, name unique per user, may hold obtained games.
+    - **SavedGame fields:**
+      - One `notes` text field.
+      - Priority High/Medium/Low, stored 3/2/1, default Medium, wishlist only.
+      - Optional half-star rating 0.5–5.0, obtained only.
+      - Completion status Not started / In progress / Completed / Abandoned / Endless.
+      - `mark_obtained()` / `mark_wishlist()` clear the old state's fields. A `CheckConstraint` backs them up, and un-obtaining asks for confirmation.
+    - **Prices:**
+      - Refreshed only by a manual button, at most once per 15 minutes per game.
+      - Snapshots are saved only when the price changes, plus one on first save.
+      - Each snapshot is the cheapest deal across stores.
+      - ITAD match by Steam app ID, then exact title. CheapShark `cheapestPriceEver` is the fallback low.
+    - **Errors:** CheapShark failure blocks the action; ITAD failure degrades gracefully with a warning. Pages use Django messages, the API returns 503, and browsing saved data never calls a provider.
+    - **Browse:** one shared `filter_saved_games()` for pages and API (search, filters, sorts per tab), 10 per page. The latest price is stored on `Game` so filters need no subquery.
+    - **Auth:** built-in auth + sign-up page. Login is required everywhere, search included. Owner-only querysets, with a 404 test for other users' items.
+    - **API:** CRUD on saved games and collections, plus `obtain`, `unobtain`, `refresh-price`, `price-history` and live `search`. Clients post only a `cheapshark_id`.
+    - **Tooling:** pytest + pytest-django + `responses` with JSON fixtures. `.env` via python-dotenv, with an error if `SECRET_KEY` is missing. Ruff `E, F, I, B, UP, DJ` at line length 100.
+    - **UX:**
+      - Saving is a one-click POST that returns you to the same results.
+      - Orphaned `Game` rows are kept, and `SavedGame.game` uses `PROTECT`.
+      - Deletes go through confirmation pages.
+      - The detail page shows a price-history table, and lists show ▼/▲ change badges.
+  - **UI prototype** (`prototypes/wishlist-ui/`):
+    - `variants.html` compares three layouts: A sidebar + table, B top nav + card grid, C list/detail.
+    - The user chose **B**. `index.html` now has three linked pages in that style:
+      - Browse games: CheapShark search cards with Save / "✓ On wishlist · View".
+      - My games: Wishlist/Obtained tabs, collection chips, filters dropdown, cards, pagination.
+      - Game detail: price stats, edit form, price-history table.
+    - Prototype toggles simulate CheapShark or ITAD being down and the 15-minute refresh limit.
+  - **CSS stack:**
+    - Tailwind v4 + daisyUI 5 with a local build, no CDN and no Node.
+    - `pytailwindcss` was added as a uv dev dependency and runs the Tailwind standalone CLI (v4.3.5).
+    - daisyUI 5.8.3 is vendored as `daisyui.mjs` and loaded with `@plugin`.
+    - Build command: `uv run tailwindcss -i prototypes/wishlist-ui/src.css -o prototypes/wishlist-ui/wishlist.css`.
+  - The decisions were also saved to the agent's memory. A PRD (`/to-prd`) is the planned next step.
+- **Deviations:**
+  - Q6 notes: declined the recommended extra `review` field and kept a single `notes` field.
+  - Q8 completion status: chose the simple set (A) over the recommended gamer set (B), and added "Endless" from B.
+  - Q9 rating: chose half stars (0.5–5.0) over the recommended whole 1–5 stars.
+  - Q10 price refresh: chose a manual button only over the recommended management command + button. Price history will be sparse.
+  - CSS: chose Tailwind + daisyUI with a local build over the recommended Bootstrap 5.
+  - JavaScript: after the prototype, allowed JS "if necessary", which softens Q2's "no JS". The agent found none needed so far; a `fetch()` save from Browse is an optional later addition.
+  - All other recommendations were accepted, several with their extra rules.
+- **Sideways:**
+  - **First `/prototype` interrupted.** The agent asked about the CSS stack as plain text, and the user interrupted and reissued the command. The question was then asked through the question tool.
+  - **Unverified endpoint.** The ITAD-matching decision (Q12) relies on `/games/lookup/v1?appid=`, which the agent was "fairly confident" exists. It hasn't been tested; add it to `scripts/check_apis.py` before building.
+  - **Verification workarounds.** Node isn't installed, so the prototype JS couldn't be syntax-checked directly. Instead it was rendered in headless Edge and screenshotted. The first Edge run returned an empty page until a separate browser profile was used.
+  - **Prototype fixes before handoff:**
+    - A leftover no-op regex in variant B was removed.
+    - The default Browse search ("hollow") only matched already-saved games, so the Save button never showed. It was changed to "portal".
+  - **uv warning.** Every `uv` command warns that the parent `CIDM3312\.venv` is active. It's harmless, since uv uses the project's own `.venv`.
+
 ## 2026-12-02 — Researched game price APIs, chose CheapShark + ITAD, built and verified an API access check script
 
 Session ran 2026-11-25 to 2026-12-02.

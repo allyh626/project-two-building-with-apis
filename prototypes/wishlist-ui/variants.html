@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · Game wishlist UI</title>
+<link rel="stylesheet" href="wishlist.css">
+</head>
+<!--
+  THROWAWAY PROTOTYPE: not production code.
+  Question: which of three layouts should the logged-in wishlist page (and so the app's UI convention) use?
+  Data is fake and in memory. Buttons are stubs. In the real app every filter is a GET form and every
+  action is a POST, with no JavaScript. The JS here only fakes the server round trip.
+-->
+<body class="min-h-screen bg-base-200">
+<div id="app"></div>
+
+<!-- Variant switcher: deliberately NOT styled with daisyUI so it stays separate from the design. -->
+<div id="switcher" style="position:fixed;right:12px;bottom:12px;z-index:9999;background:#111;color:#eee;font:12px/1.4 ui-monospace,Consolas,monospace;border-radius:8px;padding:8px 10px;box-shadow:0 4px 18px rgba(0,0,0,.4);max-width:340px">
+  <div style="display:flex;gap:6px;align-items:center">
+    <button id="sw-prev" style="background:#333;color:#eee;border:0;border-radius:4px;padding:2px 8px;cursor:pointer">←</button>
+    <span id="sw-label" style="flex:1;text-align:center;font-weight:bold"></span>
+    <button id="sw-next" style="background:#333;color:#eee;border:0;border-radius:4px;padding:2px 8px;cursor:pointer">→</button>
+  </div>
+  <div style="display:flex;gap:10px;margin-top:6px;flex-wrap:wrap">
+    <label><input type="checkbox" id="sw-down"> CheapShark down</label>
+    <label>theme <select id="sw-theme" style="background:#333;color:#eee;border:0"><option>light</option><option>dark</option><option>cupcake</option><option>night</option></select></label>
+    <label><input type="checkbox" id="sw-state"> show state</label>
+  </div>
+  <pre id="sw-pre" style="display:none;margin:6px 0 0;max-height:240px;overflow:auto;background:#000;padding:6px;border-radius:4px;white-space:pre-wrap"></pre>
+</div>
+
+<script>
+// ---------------------------------------------------------------- fake data
+const COLLECTIONS = ["Co-op with friends", "Under $10", "Summer sale watch", "Favorites"];
+const PRI = {3: "High", 2: "Medium", 1: "Low"};
+const PRI_BADGE = {3: "badge badge-error badge-sm", 2: "badge badge-warning badge-sm", 1: "badge badge-ghost badge-sm"};
+const STATUSES = ["Not started", "In progress", "Completed", "Abandoned", "Endless"];
+const STATUS_BADGE = {
+  "Not started": "badge badge-ghost badge-sm", "In progress": "badge badge-info badge-sm",
+  "Completed": "badge badge-success badge-sm", "Abandoned": "badge badge-error badge-outline badge-sm",
+  "Endless": "badge badge-secondary badge-sm",
+};
+const THUMB = ["bg-primary text-primary-content", "bg-secondary text-secondary-content", "bg-accent text-accent-content", "bg-neutral text-neutral-content", "bg-info text-info-content"];
+
+// low = stored historical low; lowSrc = which provider it came from (ITAD, or CheapShark as fallback)
+const W = (id, title, store, retail, prev, price, low, lowSrc, priority, collections, added, notes = "") =>
+  ({id, title, store, retail, prev, price, low, lowSrc, priority, collections, added, notes, state: "wishlist", rating: null, status: null, obtained: null});
+const O = (id, title, store, retail, price, rating, status, obtained, collections, notes = "") =>
+  ({id, title, store, retail, prev: price, price, low: null, lowSrc: null, priority: null, collections, added: "2026-03-01", notes, state: "obtained", rating, status, obtained});
+
+let games = [
+  W(1, "Hollow Knight", "Steam", 14.99, 14.99, 7.49, 7.49, "ITAD", 3, ["Under $10"], "2026-11-02", "Waiting for 50% off; it hit it!"),
+  W(2, "Baldur's Gate 3", "GOG", 59.99, 59.99, 47.99, 41.99, "ITAD", 3, ["Co-op with friends"], "2026-10-28", "Play with Sam once we both own it."),
+  W(3, "Stardew Valley", "Steam", 14.99, 14.99, 14.99, 8.99, "ITAD", 2, ["Co-op with friends"], "2026-10-15"),
+  W(4, "Hades II", "Epic Games Store", 29.99, null, 29.99, 29.99, "CheapShark", 3, [], "2026-11-30", "Just saved; only one price so far."),
+  W(5, "Celeste", "Humble Store", 19.99, 4.99, 4.99, 3.99, "ITAD", 2, ["Under $10"], "2026-09-12"),
+  W(6, "Disco Elysium", "GOG", 39.99, 7.99, 9.99, 7.99, "ITAD", 2, ["Under $10", "Summer sale watch"], "2026-08-30", "Price went UP since last refresh."),
+  W(7, "It Takes Two", "Steam", 39.99, 19.99, 15.99, 9.99, "ITAD", 3, ["Co-op with friends"], "2026-10-01"),
+  W(8, "Outer Wilds", "Steam", 24.99, 24.99, 14.99, 9.99, "ITAD", 2, [], "2026-07-19"),
+  W(9, "Cyberpunk 2077", "GOG", 59.99, 29.99, 29.99, 23.99, "ITAD", 1, ["Summer sale watch"], "2026-06-02"),
+  W(10, "Deep Rock Galactic", "Fanatical", 29.99, 11.99, 9.89, 7.49, "ITAD", 2, ["Co-op with friends", "Under $10"], "2026-11-11"),
+  W(11, "Hollow Knight: Silksong", "Steam", 19.99, null, 19.99, null, null, 3, [], "2026-12-01", "No ITAD match yet."),
+  W(12, "Slay the Spire", "GreenManGaming", 24.99, 6.24, 6.24, 4.99, "CheapShark", 1, ["Under $10"], "2026-05-21"),
+  W(13, "Valheim", "Steam", 19.99, 13.99, 19.99, 11.99, "ITAD", 1, ["Co-op with friends"], "2026-04-09"),
+  W(14, "Inscryption", "Steam", 19.99, 7.99, 4.99, 4.99, "ITAD", 2, ["Under $10", "Summer sale watch"], "2026-09-30"),
+  O(15, "Portal 2", "Steam", 9.99, 0.99, 5.0, "Completed", "2026-06-14", ["Favorites"], "Co-op ending is perfect."),
+  O(16, "Terraria", "Steam", 9.99, 4.99, 4.5, "Endless", "2026-02-03", ["Co-op with friends", "Favorites"], "Never really ends."),
+  O(17, "Hades", "Steam", 24.99, 6.24, 4.5, "Completed", "2026-07-22", ["Favorites"]),
+  O(18, "Cuphead", "GOG", 19.99, 9.99, 3.0, "Abandoned", "2026-05-05", [], "Too hard solo."),
+  O(19, "Dave the Diver", "Steam", 19.99, 15.99, null, "Not started", "2026-11-29", []),
+];
+// price history (newest first) for the detail views
+games.forEach(g => {
+  g.history = [{date: "2026-12-06", price: g.price, store: g.store, retail: g.retail}];
+  if (g.prev != null && g.prev !== g.price) g.history.push({date: g.added, price: g.prev, store: "Steam", retail: g.retail});
+});
+
+// ---------------------------------------------------------------- UI state (what a Django GET query string would hold)
+const VARIANTS = [
+  {key: "A", name: "Sidebar + table", render: renderA},
+  {key: "B", name: "Top nav + card grid", render: renderB},
+  {key: "C", name: "List / detail workspace", render: renderC},
+];
+const DEFAULTS = {tab: "wishlist", q: "", collection: "", priority: "", onSale: false, nearLow: false, status: "", minRating: "", sort: "", page: 1};
+const urlVariant = "ABC".indexOf((new URLSearchParams(location.search).get("v") || "").toUpperCase());
+let S = {...DEFAULTS, variant: urlVariant >= 0 ? urlVariant : +(localStorage.getItem("proto-variant") || 0), selected: 1, down: false, flash: [], lastRefresh: null};
+const PAGE_SIZE = 10;
+
+// ---------------------------------------------------------------- shared logic (stands in for filter_saved_games())
+const money = n => "$" + n.toFixed(2);
+const discount = g => Math.round((1 - g.price / g.retail) * 100);
+const atLow = g => g.low != null && g.price <= g.low;
+const nearLow = g => g.low != null && g.price <= g.low * 1.10;
+const initials = t => t.replace(/[^A-Za-z0-9 ]/g, "").split(" ").filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+const count = state => games.filter(g => g.state === state).length;
+const colCount = c => games.filter(g => g.state === S.tab && g.collections.includes(c)).length;
+const sortDefault = () => S.tab === "wishlist" ? "priority" : "rating";
+
+function visible() {
+  let list = games.filter(g => g.state === S.tab);
+  if (S.q) { const q = S.q.toLowerCase(); list = list.filter(g => g.title.toLowerCase().includes(q) || g.notes.toLowerCase().includes(q)); }
+  if (S.collection) list = list.filter(g => g.collections.includes(S.collection));
+  if (S.tab === "wishlist") {
+    if (S.priority) list = list.filter(g => g.priority === +S.priority);
+    if (S.onSale) list = list.filter(g => g.price < g.retail);
+    if (S.nearLow) list = list.filter(nearLow);
+  } else {
+    if (S.status) list = list.filter(g => g.status === S.status);
+    if (S.minRating) list = list.filter(g => g.rating != null && g.rating >= +S.minRating);
+  }
+  const by = {
+    priority: (a, b) => b.priority - a.priority || b.added.localeCompare(a.added),
+    price: (a, b) => a.price - b.price,
+    discount: (a, b) => discount(b) - discount(a),
+    title: (a, b) => a.title.localeCompare(b.title),
+    added: (a, b) => b.added.localeCompare(a.added),
+    rating: (a, b) => (b.rating ?? -1) - (a.rating ?? -1),
+    obtained: (a, b) => b.obtained.localeCompare(a.obtained),
+  };
+  return list.sort(by[S.sort || sortDefault()]);
+}
+function paged() {
+  const all = visible(), pages = Math.max(1, Math.ceil(all.length / PAGE_SIZE));
+  if (S.page > pages) S.page = pages;
+  const start = (S.page - 1) * PAGE_SIZE;
+  return {all, pages, rows: all.slice(start, start + PAGE_SIZE), from: all.length ? start + 1 : 0, to: Math.min(start + PAGE_SIZE, all.length)};
+}
+
+// ---------------------------------------------------------------- shared bits (would be Django template includes)
+function thumb(g, size) { return `<div class="${size} ${THUMB[g.id % THUMB.length]} rounded-box grid place-items-center font-bold shrink-0">${initials(g.title)}</div>`; }
+function changeBadge(g) {
+  if (g.prev == null || g.prev === g.price) return "";
+  const d = g.price - g.prev;
+  return d < 0
+    ? `<span class="badge badge-success badge-sm" title="vs previous snapshot ${money(g.prev)}">▼ ${money(-d)}</span>`
+    : `<span class="badge badge-error badge-sm" title="vs previous snapshot ${money(g.prev)}">▲ ${money(d)}</span>`;
+}
+function lowBadge(g) {
+  if (atLow(g)) return `<span class="badge badge-accent badge-sm">🔥 All-time low</span>`;
+  if (nearLow(g)) return `<span class="badge badge-accent badge-outline badge-sm">Near all-time low</span>`;
+  return "";
+}
+function lowText(g) {
+  if (g.low == null) return `<span class="opacity-60">Lowest ever: unavailable</span>`;
+  const src = g.lowSrc === "ITAD"
+    ? `<a class="link" href="https://isthereanydeal.com/" target="_blank" rel="noopener">IsThereAnyDeal</a>`
+    : `CheapShark`;
+  return `Lowest ever ${money(g.low)} · ${src}`;
+}
+function buyBtn(g, cls) { return `<a href="#" class="${cls}" data-act="buy" data-id="${g.id}">Buy at ${g.store} ↗</a>`; }
+function stars(r) {
+  if (r == null) return `<span class="text-xs opacity-60">Not rated</span>`;
+  let h = `<div class="rating rating-xs rating-half" title="${r.toFixed(1)} / 5">`;
+  for (let i = 1; i <= 10; i++) h += `<div class="mask mask-star-2 ${i % 2 ? "mask-half-1" : "mask-half-2"} bg-warning" ${i === r * 2 ? 'aria-current="true"' : ""}></div>`;
+  return h + `</div>`;
+}
+function colChips(g) { return g.collections.map(c => `<span class="badge badge-outline badge-xs">${c}</span>`).join(" "); }
+const ALERT = {success: "alert alert-success alert-soft", error: "alert alert-error alert-soft", warning: "alert alert-warning alert-soft", info: "alert alert-info alert-soft"};
+function alerts() {
+  return S.flash.map((m, i) => `<div role="alert" class="${ALERT[m.type]}"><span>${m.text}</span><button class="btn btn-ghost btn-xs" data-act="dismiss" data-i="${i}">✕</button></div>`).join("");
+}
+function pagination(p) {
+  let h = `<div class="flex flex-wrap items-center justify-between gap-2"><span class="text-sm opacity-70">Showing ${p.from}–${p.to} of ${p.all.length}</span><div class="join">`;
+  h += `<button class="join-item btn btn-sm" data-act="page" data-v="${S.page - 1}" ${S.page === 1 ? "disabled" : ""}>«</button>`;
+  for (let i = 1; i <= p.pages; i++) h += `<button class="join-item btn btn-sm ${i === S.page ? "btn-active" : ""}" data-act="page" data-v="${i}">${i}</button>`;
+  h += `<button class="join-item btn btn-sm" data-act="page" data-v="${S.page + 1}" ${S.page === p.pages ? "disabled" : ""}>»</button></div></div>`;
+  return h;
+}
+function sel(field, opts, label) {
+  return `<select class="select select-sm" data-f="${field}" aria-label="${label}">` +
+    opts.map(([v, t]) => `<option value="${v}" ${String(S[field]) === String(v) ? "selected" : ""}>${t}</option>`).join("") + `</select>`;
+}
+function sortSelect() {
+  const o = S.tab === "wishlist"
+    ? [["priority", "Sort: Priority"], ["price", "Sort: Price ↑"], ["discount", "Sort: Discount %"], ["title", "Sort: Title"], ["added", "Sort: Date added"]]
+    : [["rating", "Sort: Rating"], ["title", "Sort: Title"], ["obtained", "Sort: Date obtained"]];
+  if (!S.sort) S.sort = sortDefault();
+  return sel("sort", o, "Sort");
+}
+function filterFields() {
+  let h = sel("collection", [["", "All collections"], ...COLLECTIONS.map(c => [c, c])], "Collection");
+  if (S.tab === "wishlist") {
+    h += sel("priority", [["", "Any priority"], ["3", "High"], ["2", "Medium"], ["1", "Low"]], "Priority");
+    h += `<label class="label text-sm"><input type="checkbox" class="checkbox checkbox-sm" data-f="onSale" ${S.onSale ? "checked" : ""}> On sale now</label>`;
+    h += `<label class="label text-sm"><input type="checkbox" class="checkbox checkbox-sm" data-f="nearLow" ${S.nearLow ? "checked" : ""}> Near all-time low</label>`;
+  } else {
+    h += sel("status", [["", "Any status"], ...STATUSES.map(s => [s, s])], "Completion status");
+    h += sel("minRating", [["", "Any rating"], ["4.5", "★ 4.5+"], ["4", "★ 4+"], ["3", "★ 3+"]], "Minimum rating");
+  }
+  return h;
+}
+function searchBox(cls) {
+  return `<form data-form="search" class="${cls}"><label class="input input-sm w-full"><span class="opacity-50">⌕</span>
+    <input name="q" type="search" placeholder="Search my ${S.tab === "wishlist" ? "wishlist" : "obtained games"} (title, notes)" value="${S.q}"></label></form>`;
+}
+function activeFilterCount() { return ["q", "collection", "priority", "onSale", "nearLow", "status", "minRating"].filter(k => S[k]).length; }
+function emptyState() {
+  return `<div class="text-center py-12 opacity-70"><p class="font-semibold">No games match these filters.</p><button class="btn btn-link btn-sm" data-act="clear">Clear filters</button></div>`;
+}
+function userMenu() {
+  return `<details class="dropdown dropdown-end"><summary class="btn btn-ghost btn-sm">ally ▾</summary>
+    <ul class="menu dropdown-content bg-base-100 rounded-box shadow z-30 w-40"><li><a data-act="stub" data-v="Profile">Profile</a></li><li><a data-act="stub" data-v="Log out (POST)">Log out</a></li></ul></details>`;
+}
+function rowMenu(g) {
+  const items = g.state === "wishlist"
+    ? `<li><a data-act="select" data-id="${g.id}">Edit notes / priority</a></li><li><a data-act="obtain" data-id="${g.id}">Mark obtained</a></li><li><a data-act="refreshOne" data-id="${g.id}">Refresh price</a></li>`
+    : `<li><a data-act="select" data-id="${g.id}">Edit rating / status</a></li><li><a data-act="unobtain" data-id="${g.id}">Move back to wishlist</a></li>`;
+  return `<details class="dropdown dropdown-end"><summary class="btn btn-ghost btn-xs">⋯</summary>
+    <ul class="menu dropdown-content bg-base-100 rounded-box shadow z-30 w-52">${items}<li><a class="text-error" data-act="remove" data-id="${g.id}">Remove…</a></li></ul></details>`;
+}
+const tabTitle = () => S.tab === "wishlist" ? "Wishlist" : "Obtained";
+
+// ---------------------------------------------------------------- Variant A: sidebar + dense table
+function renderA() {
+  const p = paged();
+  const head = S.tab === "wishlist"
+    ? `<tr><th>Game</th><th>Priority</th><th>Price</th><th class="hidden md:table-cell">Lowest ever</th><th></th></tr>`
+    : `<tr><th>Game</th><th>Status</th><th>Rating</th><th class="hidden md:table-cell">Obtained</th><th></th></tr>`;
+  const rows = p.rows.map(g => S.tab === "wishlist" ? `<tr>
+      <td><div class="flex items-center gap-3">${thumb(g, "w-10 h-10 text-xs")}<div><div class="font-semibold">${g.title}</div><div class="flex flex-wrap gap-1">${colChips(g)}</div></div></div></td>
+      <td><span class="${PRI_BADGE[g.priority]}">${PRI[g.priority]}</span></td>
+      <td><div class="font-mono font-semibold">${money(g.price)} <span class="text-xs opacity-60">${g.store}</span></div>
+          <div class="flex flex-wrap gap-1 items-center">${g.price < g.retail ? `<span class="text-xs line-through opacity-50">${money(g.retail)}</span><span class="badge badge-ghost badge-sm">−${discount(g)}%</span>` : ""}${changeBadge(g)}</div></td>
+      <td class="hidden md:table-cell text-xs"><div>${lowText(g)}</div>${lowBadge(g)}</td>
+      <td class="text-right whitespace-nowrap">${buyBtn(g, "btn btn-primary btn-xs")} ${rowMenu(g)}</td></tr>`
+    : `<tr>
+      <td><div class="flex items-center gap-3">${thumb(g, "w-10 h-10 text-xs")}<div><div class="font-semibold">${g.title}</div><div class="text-xs opacity-60 max-w-xs truncate">${g.notes}</div></div></div></td>
+      <td><span class="${STATUS_BADGE[g.status]}">${g.status}</span></td>
+      <td>${stars(g.rating)}</td>
+      <td class="hidden md:table-cell text-sm">${g.obtained}</td>
+      <td class="text-right">${rowMenu(g)}</td></tr>`).join("");
+  return `
+  <div class="drawer lg:drawer-open">
+    <input id="navA" type="checkbox" class="drawer-toggle">
+    <div class="drawer-content flex flex-col min-h-screen">
+      <div class="navbar bg-base-100 border-b border-base-300 gap-2 px-4">
+        <label for="navA" class="btn btn-ghost btn-square btn-sm lg:hidden">☰</label>
+        <h1 class="flex-1 text-xl font-bold">${tabTitle()}${S.collection ? ` <span class="opacity-50 font-normal">/ ${S.collection}</span>` : ""}</h1>
+        ${S.tab === "wishlist" ? `<button class="btn btn-primary btn-sm" data-act="refresh">↻ Refresh prices</button>` : ""}
+        ${userMenu()}
+      </div>
+      <main class="p-4 lg:p-6 space-y-4">
+        ${alerts()}
+        <div class="card bg-base-100 shadow-sm"><div class="card-body p-3 flex-row flex-wrap items-center gap-2">
+          ${searchBox("flex-1 min-w-56")} ${filterFields()} ${sortSelect()}
+          ${activeFilterCount() ? `<button class="btn btn-ghost btn-sm" data-act="clear">Reset</button>` : ""}
+        </div></div>
+        <div class="card bg-base-100 shadow-sm overflow-x-auto">
+          ${p.rows.length ? `<table class="table table-zebra"><thead>${head}</thead><tbody>${rows}</tbody></table>` : emptyState()}
+        </div>
+        ${pagination(p)}
+        <p class="text-xs opacity-60">Price data from CheapShark · historical lows from <a class="link" href="https://isthereanydeal.com/" target="_blank" rel="noopener">IsThereAnyDeal</a></p>
+      </main>
+    </div>
+    <div class="drawer-side z-20">
+      <label for="navA" class="drawer-overlay"></label>
+      <aside class="bg-base-100 w-64 min-h-full border-r border-base-300">
+        <div class="p-4 text-lg font-black">🎮 GameWish</div>
+        <ul class="menu w-full">
+          <li><a data-act="stub" data-v="Search games (CheapShark)">🔍 Search games</a></li>
+          <li class="menu-title">My games</li>
+          <li><a class="${S.tab === "wishlist" ? "menu-active" : ""}" data-act="tab" data-v="wishlist">♡ Wishlist <span class="badge badge-sm">${count("wishlist")}</span></a></li>
+          <li><a class="${S.tab === "obtained" ? "menu-active" : ""}" data-act="tab" data-v="obtained">✓ Obtained <span class="badge badge-sm">${count("obtained")}</span></a></li>
+          <li class="menu-title">Collections</li>
+          ${COLLECTIONS.map(c => `<li><a class="${S.collection === c ? "menu-active" : ""}" data-act="collection" data-v="${c}">${c} <span class="badge badge-ghost badge-sm">${colCount(c)}</span></a></li>`).join("")}
+          <li><a class="opacity-70" data-act="stub" data-v="New collection form">+ New collection</a></li>
+        </ul>
+      </aside>
+    </div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- Variant B: top nav + card grid
+function renderB() {
+  const p = paged();
+  const card = g => S.tab === "wishlist" ? `
+    <div class="card bg-base-100 shadow-sm">
+      <figure class="relative">${thumb(g, "w-full h-28 text-3xl rounded-none")}
+        ${g.price < g.retail ? `<span class="badge badge-success absolute top-2 left-2">−${discount(g)}%</span>` : ""}
+        <span class="${PRI_BADGE[g.priority]} absolute top-2 right-2">${PRI[g.priority]}</span></figure>
+      <div class="card-body p-4 gap-2">
+        <div class="flex items-start justify-between gap-2"><h2 class="card-title text-base leading-tight">${g.title}</h2>${rowMenu(g)}</div>
+        <div class="flex items-baseline gap-2"><span class="text-2xl font-bold">${money(g.price)}</span>${g.price < g.retail ? `<span class="line-through opacity-50 text-sm">${money(g.retail)}</span>` : ""}${changeBadge(g)}</div>
+        <div class="text-xs opacity-70">${g.store} · ${lowText(g)}</div>
+        <div class="flex flex-wrap gap-1">${lowBadge(g)} ${colChips(g)}</div>
+        <div class="card-actions mt-auto pt-2">${buyBtn(g, "btn btn-primary btn-sm btn-block")}</div>
+      </div>
+    </div>` : `
+    <div class="card bg-base-100 shadow-sm">
+      <figure>${thumb(g, "w-full h-28 text-3xl rounded-none")}</figure>
+      <div class="card-body p-4 gap-2">
+        <div class="flex items-start justify-between gap-2"><h2 class="card-title text-base leading-tight">${g.title}</h2>${rowMenu(g)}</div>
+        <div class="flex items-center gap-2">${stars(g.rating)} <span class="${STATUS_BADGE[g.status]}">${g.status}</span></div>
+        <p class="text-sm opacity-70">${g.notes || "<span class='italic'>No notes</span>"}</p>
+        <div class="flex flex-wrap gap-1">${colChips(g)}</div>
+        <div class="text-xs opacity-60 mt-auto">Obtained ${g.obtained}</div>
+      </div>
+    </div>`;
+  const n = activeFilterCount() - (S.q ? 1 : 0) - (S.collection ? 1 : 0);
+  return `
+  <div class="navbar bg-base-100 shadow-sm px-4 gap-2 sticky top-0 z-20">
+    <div class="flex-none text-lg font-black">🎮 GameWish</div>
+    <div class="flex-1 flex justify-center">${searchBox("w-full max-w-md")}</div>
+    <ul class="menu menu-horizontal hidden md:flex"><li><a data-act="stub" data-v="Search games (CheapShark)">Find games</a></li><li><a class="menu-active">My games</a></li></ul>
+    ${userMenu()}
+  </div>
+  <main class="max-w-7xl mx-auto p-4 lg:p-6 space-y-4">
+    ${alerts()}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div role="tablist" class="tabs tabs-box">
+        <a role="tab" class="tab ${S.tab === "wishlist" ? "tab-active" : ""}" data-act="tab" data-v="wishlist">Wishlist (${count("wishlist")})</a>
+        <a role="tab" class="tab ${S.tab === "obtained" ? "tab-active" : ""}" data-act="tab" data-v="obtained">Obtained (${count("obtained")})</a>
+      </div>
+      <div class="flex items-center gap-2">
+        <details class="dropdown dropdown-end"><summary class="btn btn-sm">Filters${n ? ` <span class="badge badge-primary badge-sm">${n}</span>` : ""}</summary>
+          <div class="dropdown-content card bg-base-100 shadow-lg z-30 w-64"><div class="card-body p-4 gap-3">${filterFields()}
+            ${activeFilterCount() ? `<button class="btn btn-ghost btn-sm" data-act="clear">Reset all</button>` : ""}</div></div></details>
+        ${sortSelect()}
+        ${S.tab === "wishlist" ? `<button class="btn btn-primary btn-sm" data-act="refresh">↻ Refresh prices</button>` : ""}
+      </div>
+    </div>
+    <div class="flex gap-2 overflow-x-auto pb-1">
+      <button class="btn btn-sm rounded-full ${!S.collection ? "btn-neutral" : "btn-outline"}" data-act="collection" data-v="">All</button>
+      ${COLLECTIONS.map(c => `<button class="btn btn-sm rounded-full whitespace-nowrap ${S.collection === c ? "btn-neutral" : "btn-outline"}" data-act="collection" data-v="${c}">${c} · ${colCount(c)}</button>`).join("")}
+      <button class="btn btn-sm btn-ghost rounded-full" data-act="stub" data-v="New collection form">＋</button>
+    </div>
+    ${p.rows.length ? `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">${p.rows.map(card).join("")}</div>` : `<div class="card bg-base-100">${emptyState()}</div>`}
+    ${pagination(p)}
+    <p class="text-xs opacity-60 text-center">Price data from CheapShark · historical lows from <a class="link" href="https://isthereanydeal.com/" target="_blank" rel="noopener">IsThereAnyDeal</a></p>
+  </main>`;
+}
+
+// ---------------------------------------------------------------- Variant C: list / detail workspace
+function renderC() {
+  const p = paged();
+  if (!p.rows.find(g => g.id === S.selected)) S.selected = p.rows[0]?.id ?? null;
+  const g = games.find(x => x.id === S.selected);
+  const item = x => `
+    <li class="list-row cursor-pointer ${x.id === S.selected ? "bg-base-200" : ""}" data-act="select" data-id="${x.id}">
+      ${thumb(x, "w-9 h-9 text-xs")}
+      <div class="min-w-0"><div class="font-medium truncate">${x.title}</div>
+        <div class="text-xs opacity-60">${x.state === "wishlist" ? `${PRI[x.priority]} priority` : x.status}</div></div>
+      <div class="text-right">${x.state === "wishlist" ? `<div class="font-mono text-sm">${money(x.price)}</div>${changeBadge(x)}` : stars(x.rating)}</div>
+    </li>`;
+  const detail = !g ? `<div class="p-10 opacity-60">Nothing selected.</div>` : `
+    <div class="p-6 space-y-5">
+      <div class="flex items-start gap-4">${thumb(g, "w-20 h-20 text-2xl")}
+        <div class="flex-1"><h2 class="text-2xl font-bold">${g.title}</h2>
+          <div class="flex flex-wrap gap-1 mt-1">${g.state === "wishlist" ? `<span class="${PRI_BADGE[g.priority]}">${PRI[g.priority]} priority</span> ${lowBadge(g)}` : `<span class="${STATUS_BADGE[g.status]}">${g.status}</span>`}</div></div>
+        ${g.state === "wishlist" ? buyBtn(g, "btn btn-primary") : ""}
+      </div>
+      ${g.state === "wishlist" ? `
+      <div class="stats stats-vertical sm:stats-horizontal shadow-sm bg-base-100 w-full">
+        <div class="stat"><div class="stat-title">Current (${g.store})</div><div class="stat-value text-2xl">${money(g.price)}</div><div class="stat-desc">${changeBadge(g) || "No change since last refresh"}</div></div>
+        <div class="stat"><div class="stat-title">Retail</div><div class="stat-value text-2xl">${money(g.retail)}</div><div class="stat-desc">${g.price < g.retail ? `−${discount(g)}% now` : "Full price"}</div></div>
+        <div class="stat"><div class="stat-title">Lowest ever</div><div class="stat-value text-2xl">${g.low != null ? money(g.low) : "—"}</div><div class="stat-desc">${g.low != null ? (g.lowSrc === "ITAD" ? `via <a class="link" href="https://isthereanydeal.com/" target="_blank" rel="noopener">IsThereAnyDeal</a>` : "via CheapShark") : "No match yet"}</div></div>
+      </div>` : ""}
+      <form class="grid sm:grid-cols-2 gap-4" data-form="edit">
+        ${g.state === "wishlist"
+          ? `<fieldset class="fieldset"><legend class="fieldset-legend">Priority</legend>${["3", "2", "1"].map(v => `<label class="label"><input type="radio" class="radio radio-sm" name="priority" value="${v}" ${g.priority === +v ? "checked" : ""}> ${PRI[v]}</label>`).join("")}</fieldset>`
+          : `<fieldset class="fieldset"><legend class="fieldset-legend">Rating (0.5–5, optional)</legend>
+               <select class="select select-sm" name="rating"><option value="">Not rated</option>${[5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5].map(r => `<option ${g.rating === r ? "selected" : ""}>${r.toFixed(1)}</option>`).join("")}</select>
+               <legend class="fieldset-legend">Completion status</legend>
+               <select class="select select-sm" name="status">${STATUSES.map(s => `<option ${g.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></fieldset>`}
+        <fieldset class="fieldset"><legend class="fieldset-legend">Collections</legend>${COLLECTIONS.map(c => `<label class="label"><input type="checkbox" class="checkbox checkbox-sm" name="col" value="${c}" ${g.collections.includes(c) ? "checked" : ""}> ${c}</label>`).join("")}</fieldset>
+        <fieldset class="fieldset sm:col-span-2"><legend class="fieldset-legend">Notes</legend><textarea class="textarea w-full" name="notes" rows="3">${g.notes}</textarea></fieldset>
+        <div class="sm:col-span-2 flex flex-wrap gap-2">
+          <button class="btn btn-neutral btn-sm">Save changes</button>
+          ${g.state === "wishlist"
+            ? `<button type="button" class="btn btn-success btn-sm" data-act="obtain" data-id="${g.id}">✓ Mark obtained</button><button type="button" class="btn btn-sm" data-act="refreshOne" data-id="${g.id}">↻ Refresh this price</button>`
+            : `<button type="button" class="btn btn-sm" data-act="unobtain" data-id="${g.id}">↩ Move back to wishlist</button>`}
+          <button type="button" class="btn btn-ghost btn-sm text-error ml-auto" data-act="remove" data-id="${g.id}">Remove…</button>
+        </div>
+      </form>
+      ${g.state === "wishlist" ? `
+      <div><h3 class="font-semibold mb-2">Price history</h3>
+        <div class="overflow-x-auto rounded-box border border-base-300"><table class="table table-sm">
+          <thead><tr><th>Date</th><th>Price</th><th>Store</th><th>Retail</th><th>Change</th></tr></thead>
+          <tbody>${g.history.map((h, i) => { const older = g.history[i + 1]; const d = older ? h.price - older.price : 0;
+            return `<tr><td>${h.date}</td><td class="font-mono">${money(h.price)}</td><td>${h.store}</td><td class="font-mono opacity-60">${money(h.retail)}</td>
+              <td>${!older ? `<span class="opacity-50">first saved</span>` : d < 0 ? `<span class="text-success">▼ ${money(-d)}</span>` : `<span class="text-error">▲ ${money(d)}</span>`}</td></tr>`; }).join("")}</tbody>
+        </table></div>
+        <p class="text-xs opacity-60 mt-1">Snapshots are saved only when the price changes.</p></div>` : ""}
+    </div>`;
+  return `
+  <div class="h-screen flex flex-col">
+    <header class="navbar min-h-12 bg-neutral text-neutral-content px-4 gap-2">
+      <div class="flex-1 font-black">🎮 GameWish</div>
+      <button class="btn btn-ghost btn-sm" data-act="stub" data-v="Search games (CheapShark)">🔍 Find games</button>
+      ${S.tab === "wishlist" ? `<button class="btn btn-primary btn-sm" data-act="refresh">↻ Refresh all prices</button>` : ""}
+      ${userMenu()}
+    </header>
+    ${S.flash.length ? `<div class="p-2 space-y-2 bg-base-100 border-b border-base-300">${alerts()}</div>` : ""}
+    <div class="flex-1 flex min-h-0">
+      <aside class="w-60 shrink-0 bg-base-100 border-r border-base-300 overflow-y-auto p-3 space-y-3 hidden md:block">
+        <div role="tablist" class="tabs tabs-border">
+          <a role="tab" class="tab ${S.tab === "wishlist" ? "tab-active" : ""}" data-act="tab" data-v="wishlist">Wishlist</a>
+          <a role="tab" class="tab ${S.tab === "obtained" ? "tab-active" : ""}" data-act="tab" data-v="obtained">Obtained</a>
+        </div>
+        ${searchBox("")}
+        <div class="flex flex-col gap-2">${filterFields()}${sortSelect()}</div>
+        ${activeFilterCount() ? `<button class="btn btn-ghost btn-xs" data-act="clear">Reset filters</button>` : ""}
+        <ul class="menu menu-sm w-full p-0"><li class="menu-title">Collections</li>
+          ${COLLECTIONS.map(c => `<li><a class="${S.collection === c ? "menu-active" : ""}" data-act="collection" data-v="${c}">${c}<span class="badge badge-ghost badge-xs">${colCount(c)}</span></a></li>`).join("")}
+          <li><a class="opacity-70" data-act="stub" data-v="New collection form">+ New collection</a></li></ul>
+      </aside>
+      <section class="w-80 shrink-0 bg-base-100 border-r border-base-300 flex flex-col">
+        <div class="px-4 py-2 text-xs opacity-70 border-b border-base-300">${tabTitle()} · ${p.all.length} games</div>
+        <ul class="list flex-1 overflow-y-auto">${p.rows.length ? p.rows.map(item).join("") : `<li>${emptyState()}</li>`}</ul>
+        <div class="p-2 border-t border-base-300">${pagination(p)}</div>
+      </section>
+      <section class="flex-1 overflow-y-auto bg-base-200">${detail}</section>
+    </div>
+    <footer class="text-xs opacity-60 px-4 py-1 bg-base-100 border-t border-base-300">Price data from CheapShark · historical lows from <a class="link" href="https://isthereanydeal.com/" target="_blank" rel="noopener">IsThereAnyDeal</a></footer>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- actions (stand-ins for POST views)
+const flash = (type, text) => { S.flash = [{type, text}]; };
+const byId = id => games.find(g => g.id === +id);
+function act(a, el) {
+  const g = byId(el.dataset.id), v = el.dataset.v;
+  switch (a) {
+    case "tab": Object.assign(S, DEFAULTS, {tab: v}); S.flash = []; break;
+    case "collection": S.collection = S.collection === v ? "" : v; S.page = 1; break;
+    case "page": S.page = +v; break;
+    case "clear": Object.assign(S, DEFAULTS, {tab: S.tab}); break;
+    case "dismiss": S.flash.splice(+el.dataset.i, 1); break;
+    case "select":
+      S.selected = g.id;
+      if (S.variant !== 2) flash("info", `In the real app this opens the detail page for <b>${g.title}</b> (switch to variant C to see an inline version).`);
+      break;
+    case "buy": flash("info", `Would open the CheapShark redirect link (cheapshark.com/redirect?dealID=…) for ${g.title} at ${g.store}.`); break;
+    case "stub": flash("info", `Stub: “${v}” is a separate page.`); break;
+    case "refresh": case "refreshOne": {
+      if (S.down) { flash("error", "CheapShark is unavailable right now. Your saved games are unaffected. Try again in a few minutes."); break; }
+      const now = Date.now();
+      if (S.lastRefresh && now - S.lastRefresh < 15 * 60 * 1000) {
+        const at = new Date(S.lastRefresh + 15 * 60 * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+        flash("warning", `Prices were refreshed less than 15 minutes ago. Try again after ${at}.`); break;
+      }
+      S.lastRefresh = now;
+      flash("success", a === "refresh"
+        ? `Prices refreshed for ${count("wishlist")} games · 1 changed. Historical lows unavailable for 1 game (no IsThereAnyDeal match).`
+        : `Price refreshed for ${g.title}. No change since the last snapshot, so no new snapshot was saved.`);
+      break;
+    }
+    case "obtain":
+      Object.assign(g, {state: "obtained", priority: null, status: "Not started", rating: null, obtained: "2026-12-07"});
+      flash("success", `Marked <b>${g.title}</b> as obtained. Add a rating and status any time.`); break;
+    case "unobtain":
+      if (!confirm(`Move ${g.title} back to your wishlist? This clears its rating and completion status. (A confirmation page in the real app.)`)) return;
+      Object.assign(g, {state: "wishlist", priority: 2, status: null, rating: null, obtained: null});
+      if (g.low == null) Object.assign(g, {low: g.price, lowSrc: "CheapShark"});
+      flash("success", `${g.title} is back on your wishlist (Medium priority).`); break;
+    case "remove":
+      if (!confirm(`Remove ${g.title}? Your notes, rating and collection links will be lost. (A confirmation page in the real app.)`)) return;
+      games = games.filter(x => x !== g);
+      flash("success", `Removed ${g.title}. Its price history is kept for other users.`); break;
+  }
+  render();
+}
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  e.preventDefault();
+  el.closest("details")?.removeAttribute("open");
+  act(el.dataset.act, el);
+});
+document.addEventListener("change", e => {
+  const f = e.target.dataset.f;
+  if (!f) return;
+  S[f] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+  S.page = 1; render();
+});
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  if (e.target.dataset.form === "search") { S.q = fd.get("q").trim(); S.page = 1; }
+  if (e.target.dataset.form === "edit") {
+    const g = byId(S.selected);
+    g.notes = fd.get("notes"); g.collections = fd.getAll("col");
+    if (g.state === "wishlist") g.priority = +fd.get("priority");
+    else { g.rating = fd.get("rating") ? +fd.get("rating") : null; g.status = fd.get("status"); }
+    flash("success", `Saved changes to ${g.title}.`);
+  }
+  render();
+});
+
+// ---------------------------------------------------------------- switcher + render
+function render() {
+  const V = VARIANTS[S.variant];
+  document.getElementById("app").innerHTML = V.render();
+  document.getElementById("sw-label").textContent = `${V.key} · ${V.name} (${S.variant + 1}/${VARIANTS.length})`;
+  const p = paged();
+  document.getElementById("sw-pre").textContent = JSON.stringify({
+    variant: V.key, tab: S.tab, q: S.q, collection: S.collection, priority: S.priority, onSale: S.onSale, nearLow: S.nearLow,
+    status: S.status, minRating: S.minRating, sort: S.sort || sortDefault(), page: `${S.page}/${p.pages}`,
+    showing: `${p.from}–${p.to} of ${p.all.length}`, selected: S.selected, cheapsharkDown: S.down,
+    lastRefresh: S.lastRefresh ? new Date(S.lastRefresh).toLocaleTimeString() : null,
+    counts: {wishlist: count("wishlist"), obtained: count("obtained")},
+  }, null, 2);
+}
+function go(d) { S.variant = (S.variant + d + VARIANTS.length) % VARIANTS.length; localStorage.setItem("proto-variant", S.variant); S.flash = []; render(); }
+document.getElementById("sw-prev").onclick = () => go(-1);
+document.getElementById("sw-next").onclick = () => go(1);
+document.addEventListener("keydown", e => {
+  if (e.target.closest("input, select, textarea")) return;
+  if (e.key === "ArrowLeft") go(-1);
+  if (e.key === "ArrowRight") go(1);
+});
+document.getElementById("sw-down").onchange = e => { S.down = e.target.checked; S.lastRefresh = null; render(); };
+document.getElementById("sw-state").onchange = e => { document.getElementById("sw-pre").style.display = e.target.checked ? "block" : "none"; };
+const theme = localStorage.getItem("proto-theme") || "light";
+document.documentElement.dataset.theme = theme; document.getElementById("sw-theme").value = theme;
+document.getElementById("sw-theme").onchange = e => { document.documentElement.dataset.theme = e.target.value; localStorage.setItem("proto-theme", e.target.value); };
+render();
+</script>
+</body>
+</html>

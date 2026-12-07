@@ -1,0 +1,7 @@
+﻿/* PROTOTYPE ONLY: Tailwind v4 + daisyUI 5 via the standalone CLI (no Node).
+   Rebuild: uv run tailwindcss -i prototypes/wishlist-ui/src.css -o prototypes/wishlist-ui/wishlist.css */
+@import "tailwindcss" source(none);
+@source "./*.html";
+@plugin "./daisyui.mjs" {
+  themes: light --default, dark --prefersdark, cupcake, night;
+}
