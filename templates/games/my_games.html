@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}My games{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">My games</h1>
+<div class="card bg-base-100 shadow-sm">
+  <div class="card-body items-center text-center">
+    <h2 class="card-title">Your wishlist is empty.</h2>
+    <p class="text-sm">Find a game to track on <a class="link" href="{% url 'games:browse' %}">Browse games</a>.</p>
+  </div>
+</div>
+{% endblock %}

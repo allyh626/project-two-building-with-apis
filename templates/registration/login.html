@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow-sm max-w-md mx-auto">
+  <div class="card-body">
+    <h1 class="card-title text-2xl">Log in</h1>
+    {% if next and not user.is_authenticated %}
+      <p class="text-sm opacity-70">Log in to keep track of your games.</p>
+    {% endif %}
+    <form method="post" action="{% url 'login' %}" class="space-y-2">
+      {% csrf_token %}
+      {% if form.errors %}
+        <div role="alert" class="alert alert-error alert-soft">
+          <span>That username and password don't match. Please try again.</span>
+        </div>
+      {% endif %}
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend">Username</legend>
+        <input type="text" name="username" id="id_username" class="input w-full"
+               value="{{ form.username.value|default:'' }}" autocomplete="username" required autofocus>
+      </fieldset>
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend">Password</legend>
+        <input type="password" name="password" id="id_password" class="input w-full"
+               autocomplete="current-password" required>
+      </fieldset>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="btn btn-primary w-full">Log in</button>
+    </form>
+    <p class="text-sm">No account yet? <a class="link" href="{% url 'accounts:signup' %}">Sign up</a></p>
+  </div>
+</div>
+{% endblock %}

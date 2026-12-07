@@ -28,6 +28,38 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-07 — Phase 1: Django skeleton, sign-up/login/logout, login-required pages, local Tailwind + daisyUI build
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase one`
+2. yes i like those behaviors *(approved 3 TDD behaviors: missing SECRET_KEY fails startup; sign-up logs in and lands on My games; anonymous `/`, `/my-games/`, `/browse/` redirect to login)*
+3. yes make it pass *(behavior 1 RED approved)*
+4. yes you can do the second one now
+5. yes make it pass *(behavior 2 RED approved)*
+6. yes you can do the third one now
+7. yes make it pass *(behavior 3 RED approved)*
+8. you can keep the decorators and finish the rest of the phase *(chose per-view `@login_required` over Django's `LoginRequiredMiddleware`)*
+
+### Summary
+- **Outcome:**
+  - Added Django 6.1 with uv. Created the `config` project and the `accounts` and `games` apps. Settings load from `.env`, and startup raises `ImproperlyConfigured` naming `SECRET_KEY` and `.env` when the key is blank.
+  - Sign-up (`/accounts/signup/`, `CreateView` + `UserCreationForm`) logs the user in and redirects to My games. Django's login/logout views are used, and logout is POST-only.
+  - `/` redirects to `/my-games/`. `/my-games/` and `/browse/` are placeholder pages behind `@login_required`.
+  - Base layout follows the prototype: navbar with Browse/My games and a user dropdown holding the logout form, messages as daisyUI alerts, and a footer crediting CheapShark and linking to IsThereAnyDeal.
+  - Tailwind v4 + daisyUI 5 build from `assets/tailwind.css` (the prototype's local `daisyui.mjs` was copied to `assets/`) into `static/css/app.css`, which is committed. No CDN.
+  - pytest config added to `pyproject.toml`. 17 tests pass: the 3 TDD behaviors, plus login, the `next` redirect, wrong password, logout by POST and by GET (405), sign-up errors, no external assets, layout links, compiled CSS and `.env.example` contents. `ruff check` passes.
+  - README rewritten with setup, CSS rebuild and check commands.
+  - Smoke-tested against `runserver` with curl: anonymous redirects, CSS served, sign-up → My games, logout GET 405 / POST 302, and the missing-key error.
+- **Deviations:**
+  - All three proposed TDD behaviors were accepted as written.
+  - The agent raised per-view decorators vs. `LoginRequiredMiddleware`. The user kept the decorators, so every new page must add `@login_required` and be added to the access test.
+- **Sideways:**
+  - `.env` had no `SECRET_KEY` (and no `DEBUG`), so the agent appended a generated key and `DEBUG=True` to the local, gitignored `.env`.
+  - Behavior 3's first run crashed with `IndexError` (empty redirect chain) instead of failing on an assertion. An explicit "should have redirected" assertion was added before showing RED.
+  - The first CSS build left out `alert-success` and the other alert colours, because the template builds the class from the message tag. They were safelisted with `@source inline(...)`.
+  - One new test expected an HTML-escaped apostrophe that is really plain template text. It was a mechanical fix.
+  - Ruff flagged unused imports in Django's generated stubs. The `accounts` stub `models.py`/`admin.py`/`migrations` were removed. `ruff format --check` still reports `scripts/check_apis.py`, which was left unformatted because applying that formatting is still the user's open decision.
+
 ## 2026-12-07 — Grilled the app design (23 decisions) and prototyped the UI: top nav + card grid, Tailwind + daisyUI local build
 
 Session ran 2026-12-04 to 2026-12-07.

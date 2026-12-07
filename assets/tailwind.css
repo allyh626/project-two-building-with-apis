@@ -1,0 +1,11 @@
+/* GameWish styles: Tailwind v4 + daisyUI 5, built with the standalone CLI (no Node, no CDN).
+   Rebuild: uv run tailwindcss -i assets/tailwind.css -o static/css/app.css --minify */
+@import "tailwindcss" source(none);
+@source "../templates";
+@source "../accounts";
+@source "../games";
+/* Message alerts build their class from the message tag (alert-{{ tag }}), so list them here. */
+@source inline("alert-success alert-error alert-warning alert-info");
+@plugin "./daisyui.mjs" {
+  themes: light --default, dark --prefersdark;
+}
