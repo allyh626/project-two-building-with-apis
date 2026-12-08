@@ -1,0 +1,1 @@
+{% if game.historical_low is None %}<span class="opacity-60">Lowest ever: unavailable</span>{% else %}Lowest ever ${{ game.historical_low|floatformat:2 }} · {% if game.historical_low_source == "itad" %}{% include "games/includes/itad_link.html" %}{% else %}CheapShark{% endif %}{% endif %}

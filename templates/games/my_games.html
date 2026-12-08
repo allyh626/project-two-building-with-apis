@@ -30,7 +30,8 @@
             <span class="text-2xl font-bold">${{ saved.game.current_price|floatformat:2 }}</span>
             {% if saved.game.discount_percent %}<span class="line-through opacity-50 text-sm">${{ saved.game.retail_price|floatformat:2 }}</span>{% endif %}
           </div>
-          <div class="text-xs opacity-70">Cheapest at {{ saved.game.store_name }}</div>
+          <div class="text-xs opacity-70">Cheapest at {{ saved.game.store_name }} · {% include "games/includes/low_text.html" with game=saved.game %}</div>
+          {% if saved.game.low_badge %}<div class="flex flex-wrap gap-1">{% include "games/includes/low_badge.html" with game=saved.game %}</div>{% endif %}
           <div class="text-xs opacity-60">Added {{ saved.date_added|date:"M j, Y" }}</div>
           {% if saved.game.buy_url %}
             <div class="card-actions mt-auto pt-2">

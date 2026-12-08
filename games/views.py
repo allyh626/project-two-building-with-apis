@@ -85,7 +85,7 @@ def save_game(request):
     query = request.POST.get("q", "")[:MAX_QUERY_LENGTH].strip()
     game_id = request.POST.get("game_id", "")
     try:
-        saved = wishlist.save_game(request.user, game_id)
+        result = wishlist.save_game(request.user, game_id)
     except wishlist.InvalidGameId as exc:
         messages.error(request, str(exc))
     except wishlist.AlreadySaved as exc:
@@ -101,9 +101,12 @@ def save_game(request):
         )
         messages.error(request, "That game couldn't be saved just now. Please try again.")
     else:
+        saved = result.saved_game
         messages.success(
             request, link_to_saved_game(f"Saved {saved.game.title} to your wishlist.", saved)
         )
+        if result.warning:
+            messages.warning(request, result.warning)
     return redirect(browse_url(query))
 
 

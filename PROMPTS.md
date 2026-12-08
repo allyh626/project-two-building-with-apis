@@ -28,6 +28,35 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Phase 5: ITAD matching, historical low with CheapShark fallback, All-time / Near all-time low badges
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase five`
+2. yes those are good behaviors *(approved 3 TDD behaviors: the ITAD matching order (app ID, then exact title, fuzzy rejected); an ITAD failure while saving still saves with CheapShark's low and a warning; the badge thresholds at their boundaries)*
+3. yes, make it pass *(behavior 1 RED approved)*
+4. yes, move on to behavior 2
+5. yes, make it pass *(behavior 2 RED approved, including the warning wording)*
+6. yes, move on to behavior 3
+7. pass it now *(behavior 3 RED approved: exactly 10% above the low counts as "near")*
+8. yes, finish the rest of phase five
+
+### Summary
+- **Outcome:**
+  - The plan's first step (an ITAD `/games/lookup/v1?appid=` check in `scripts/check_apis.py`) was already done in `aac95c1`. Real ITAD responses (lookup, `historylow/v1`, search) were fetched once with the user's key to shape the test fixtures.
+  - `Game` gained `itad_id`, `historical_low`, `historical_low_date`, `historical_low_source` (ITAD or CheapShark) and a `low_badge` property ("all_time" at or below the low, "near" up to and including 10% above it). Migration `0002_game_historical_low`.
+  - `games/services.py`: `find_itad_id` (Steam app ID lookup, then exact case-insensitive title; several exact matches are accepted only if exactly one is of type "game"), `itad_history_low` (`POST /games/historylow/v1`, country US, USD only), and CheapShark's `cheapestPriceEver` parsed into `lookup_game`'s `lowest_ever`. ITAD calls use a 5-second timeout.
+  - `wishlist.save_game` now returns `SaveResult(saved_game, warning)`. ITAD is tried only when a key is set; a game already matched skips matching. An ITAD failure is logged (without the traceback, which could hold the key in the URL) and becomes a yellow warning; the save still succeeds with CheapShark's low. An earlier ITAD low is only ever replaced by a new ITAD low.
+  - Wishlist cards show "Lowest ever $X · IsThereAnyDeal/CheapShark" or "Lowest ever: unavailable", plus the 🔥 All-time low / Near all-time low badge. The detail page has a "Lowest ever" stat with date and source, and the badge in the header. The IsThereAnyDeal link appears wherever its data does.
+  - 168 tests pass (was 141). Ruff check and format pass, `makemigrations --check` is clean, CSS rebuilt. A live save of Portal and LEGO Batman, rolled back, confirmed the ITAD match and the CheapShark fallback against the real APIs. Phase 5 boxes ticked in the plan.
+- **Deviations:**
+  - All three TDD behaviors were accepted as proposed. No user corrections.
+  - ITAD requests time out after 5 seconds instead of the PRD's 10, so one save can't wait about 30 seconds on the optional provider. CheapShark keeps 10.
+  - Title matching rejects ambiguous exact matches (stricter than the PRD's "exact case-insensitive title match").
+- **Sideways:**
+  - The user's local `.env` ITAD key leaked into the older save tests, which then tried to call ITAD. `conftest.py` now blanks `ITAD_API_KEY` for every test; ITAD tests set it themselves.
+  - The medium code review gave 4 findings. Fixed: slow ITAD could stall a save for about 30 seconds (5-second ITAD timeout); an exact title could match the wrong game (ambiguous matches rejected); an ITAD low could be silently replaced by CheapShark's when the key was removed or ITAD had no low. Skipped: a save within 15 minutes of another user's save doesn't retry ITAD; that path makes no provider calls by design, and Phase 6's refresh retries matching.
+  - Games saved before this phase have no historical low and show "Lowest ever: unavailable" until Phase 6's refresh fills it in.
+
 ## 2026-12-08 — Phase 4: Wishlist cards with deal details, detail-page editing of priority and notes, removal with a confirmation page
 
 ### Prompts

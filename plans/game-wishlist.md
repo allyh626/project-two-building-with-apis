@@ -177,11 +177,11 @@ An ITAD failure never blocks saving. It adds a warning instead.
 
 ### Acceptance criteria
 
-- [ ] Tests cover the matching order: the app ID match wins, title matching is the fallback, and a fuzzy title is rejected.
-- [ ] Without an ITAD match, or when ITAD fails, the CheapShark lowest-ever price is used and its source is recorded.
-- [ ] The badge thresholds are correct at the boundaries (equal to the low, and exactly 10% above it).
-- [ ] An ITAD failure while saving still saves the game and shows a warning.
-- [ ] With no ITAD key configured, the app works and uses the CheapShark fallback.
+- [x] Tests cover the matching order: the app ID match wins, title matching is the fallback, and a fuzzy title is rejected.
+- [x] Without an ITAD match, or when ITAD fails, the CheapShark lowest-ever price is used and its source is recorded.
+- [x] The badge thresholds are correct at the boundaries (equal to the low, and exactly 10% above it).
+- [x] An ITAD failure while saving still saves the game and shows a warning.
+- [x] With no ITAD key configured, the app works and uses the CheapShark fallback.
 
 ---
 

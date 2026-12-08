@@ -7,6 +7,9 @@ from django.db import models
 
 from . import stores
 
+# "Near all-time low" means at most this many times the historical low (10% above it).
+NEAR_LOW_FACTOR = Decimal("1.10")
+
 
 class Game(models.Model):
     """One PC game, shared by every user who saves it.
@@ -14,8 +17,14 @@ class Game(models.Model):
     The latest cheapest deal is stored here so list filters and sorts need no subqueries.
     """
 
+    class LowSource(models.TextChoices):
+        ITAD = "itad", "IsThereAnyDeal"
+        CHEAPSHARK = "cheapshark", "CheapShark"
+
     cheapshark_id = models.CharField(max_length=20, unique=True)
     steam_app_id = models.CharField(max_length=20, blank=True)
+    # Blank until the game is matched to IsThereAnyDeal; matching is retried later.
+    itad_id = models.CharField(max_length=64, blank=True)
     title = models.CharField(max_length=255)
     thumbnail = models.URLField(max_length=500, blank=True)
     current_price = models.DecimalField(max_digits=8, decimal_places=2)
@@ -23,6 +32,10 @@ class Game(models.Model):
     current_store_id = models.CharField(max_length=10)
     current_deal_id = models.CharField(max_length=200)
     price_updated_at = models.DateTimeField()
+    # The lowest price the game has ever had, and which provider said so. Null when unknown.
+    historical_low = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    historical_low_date = models.DateTimeField(null=True, blank=True)
+    historical_low_source = models.CharField(max_length=10, choices=LowSource, blank=True)
 
     class Meta:
         ordering = ["title"]
@@ -47,6 +60,17 @@ class Game(models.Model):
         percent = int(saving.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
         # Only a free game is 100% off, however close a cheap one rounds.
         return min(percent, 99) if self.current_price > 0 else percent
+
+    @property
+    def low_badge(self):
+        """ "all_time" at or below the historical low, "near" up to 10% above it, else ""."""
+        if self.historical_low is None or self.current_price is None:
+            return ""
+        if self.current_price <= self.historical_low:
+            return "all_time"
+        if self.current_price <= self.historical_low * NEAR_LOW_FACTOR:
+            return "near"
+        return ""
 
 
 class PriceSnapshot(models.Model):

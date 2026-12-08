@@ -21,6 +21,13 @@ def fake_http():
         yield mock
 
 
+@pytest.fixture(autouse=True)
+def no_itad_key(settings):
+    """Tests run as if no ITAD key were configured, whatever the local .env says. Tests that
+    need ITAD set settings.ITAD_API_KEY themselves."""
+    settings.ITAD_API_KEY = ""
+
+
 @pytest.fixture
 def logged_in_client(client, db):
     user = get_user_model().objects.create_user(username="player", password="a-Strong-pass-123")

@@ -24,6 +24,7 @@
           <div class="flex flex-wrap gap-1 mt-2">
             <span class="badge badge-sm">{{ saved.get_state_display }}</span>
             {% include "games/includes/priority_badge.html" with suffix=" priority" %}
+            {% include "games/includes/low_badge.html" with game=saved.game %}
           </div>
         </div>
         {% if saved.game.buy_url %}
@@ -40,6 +41,18 @@
           <div class="stat-title">Retail</div>
           <div class="stat-value text-2xl">{% if saved.game.discount_percent %}<span class="line-through opacity-50">${{ saved.game.retail_price|floatformat:2 }}</span>{% else %}${{ saved.game.retail_price|floatformat:2 }}{% endif %}</div>
           <div class="stat-desc">{% if saved.game.discount_percent %}<span class="badge badge-success badge-sm">−{{ saved.game.discount_percent }}%</span> now{% elif saved.game.current_price == saved.game.retail_price %}Full price{% elif saved.game.current_price > saved.game.retail_price %}Now above retail{% endif %}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-title">Lowest ever</div>
+          {% with game=saved.game %}
+            {% if game.historical_low is None %}
+              <div class="stat-value text-2xl">—</div>
+              <div class="stat-desc">Lowest ever: unavailable</div>
+            {% else %}
+              <div class="stat-value text-2xl">${{ game.historical_low|floatformat:2 }}</div>
+              <div class="stat-desc">{% if game.historical_low_date %}{{ game.historical_low_date|date:"M j, Y" }} · {% endif %}via {% if game.historical_low_source == "itad" %}{% include "games/includes/itad_link.html" %}{% else %}CheapShark{% endif %}</div>
+            {% endif %}
+          {% endwith %}
         </div>
       </div>
       <p class="text-xs opacity-60">Added {{ saved.date_added|date:"M j, Y" }}</p>

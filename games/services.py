@@ -5,6 +5,7 @@ whose message is written for the user and can be shown as-is.
 """
 
 import logging
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
 import requests
@@ -72,18 +73,19 @@ def error_reason(response):
     return ""
 
 
-def request_json(provider, method, url, headers=None, params=None, json_body=None):
+def request_json(
+    provider, method, url, headers=None, params=None, json_body=None, timeout=TIMEOUT_SECONDS
+):
     """Send one request and return the parsed JSON, or raise ApiError with a useful message."""
     if headers is None:
         headers = build_headers(settings.CONTACT_EMAIL)
     try:
         response = requests.request(
-            method, url, headers=headers, params=params, json=json_body, timeout=TIMEOUT_SECONDS
+            method, url, headers=headers, params=params, json=json_body, timeout=timeout
         )
     except requests.exceptions.Timeout as exc:
         raise ApiError(
-            f"{provider} took too long to respond (over {TIMEOUT_SECONDS} seconds)."
-            " Try again in a moment."
+            f"{provider} took too long to respond (over {timeout} seconds). Try again in a moment."
         ) from exc
     except requests.exceptions.SSLError as exc:
         # SSLError is a kind of ConnectionError, but the user's internet is probably fine.
@@ -216,4 +218,110 @@ def parse_game_lookup(game_id, data):
         "title": title.strip(),
         "thumbnail": safe_image_url(info.get("thumb")),
         "cheapest": min(deals, key=lambda deal: deal["price"]),
+        "lowest_ever": parse_lowest_ever(data.get("cheapestPriceEver")),
     }
+
+
+def parse_lowest_ever(ever):
+    """CheapShark's cheapestPriceEver as {"price", "date"}, or None when it's missing or unusable.
+    It's only the fallback historical low, so a bad value never fails the lookup."""
+    try:
+        price = parse_price(ever["price"])
+    except KeyError, TypeError, ValueError, InvalidOperation:
+        return None
+    try:
+        date = datetime.fromtimestamp(int(ever["date"]), tz=UTC)
+    except KeyError, TypeError, ValueError, OverflowError, OSError:
+        date = None
+    return {"price": price, "date": date}
+
+
+# ---------------------------------------------------------------------------
+# IsThereAnyDeal (optional: needs ITAD_API_KEY)
+# ---------------------------------------------------------------------------
+
+ITAD_BASE = "https://api.isthereanydeal.com"
+
+
+ITAD_SEARCH_RESULTS = 10
+ITAD_COUNTRY = "US"  # CheapShark prices are USD, so ITAD's must be too.
+# ITAD is optional and a save may make up to three ITAD calls, so a slow ITAD gives up sooner
+# than the 10-second limit for CheapShark: a save never waits more than about 15 seconds on it.
+ITAD_TIMEOUT_SECONDS = 5
+
+
+def itad_get(path, params):
+    """GET an ITAD endpoint with the API key. Raises ApiError like request_json."""
+    return request_json(
+        "IsThereAnyDeal",
+        "GET",
+        f"{ITAD_BASE}{path}",
+        params={**params, "key": itad_key()},
+        timeout=ITAD_TIMEOUT_SECONDS,
+    )
+
+
+def itad_key():
+    return settings.ITAD_API_KEY
+
+
+def find_itad_id(steam_app_id, title):
+    """Match a game to IsThereAnyDeal and return its ITAD ID, or None when nothing matches.
+
+    Tries the Steam app ID first, then a title search that accepts only an exact,
+    case-insensitive title match. When several results share the title, only a single one of
+    type "game" is accepted; otherwise there's no match, rather than a guess that could show
+    another game's lowest price. Raises ApiError when ITAD fails.
+    """
+    if steam_app_id:
+        data = itad_get("/games/lookup/v1", {"appid": steam_app_id})
+        if not isinstance(data, dict):
+            raise unexpected_format("IsThereAnyDeal")
+        if data.get("found"):
+            return itad_game_id(data.get("game"))
+    data = itad_get("/games/search/v1", {"title": title, "results": ITAD_SEARCH_RESULTS})
+    if not isinstance(data, list):
+        raise unexpected_format("IsThereAnyDeal")
+    wanted = title.strip().casefold()
+    exact = [
+        game
+        for game in data
+        if isinstance(game, dict) and str(game.get("title", "")).strip().casefold() == wanted
+    ]
+    if len(exact) > 1:
+        exact = [game for game in exact if game.get("type") == "game"]
+    return itad_game_id(exact[0]) if len(exact) == 1 else None
+
+
+def itad_game_id(game):
+    game_id = game.get("id") if isinstance(game, dict) else None
+    if not isinstance(game_id, str) or not game_id.strip():
+        raise unexpected_format("IsThereAnyDeal")
+    return game_id.strip()
+
+
+def itad_history_low(itad_id):
+    """The game's lowest-ever US price on ITAD as {"price", "date"}, or None when ITAD has none.
+    Raises ApiError when ITAD fails."""
+    data = request_json(
+        "IsThereAnyDeal",
+        "POST",
+        f"{ITAD_BASE}/games/historylow/v1",
+        params={"key": itad_key(), "country": ITAD_COUNTRY},
+        json_body=[itad_id],
+        timeout=ITAD_TIMEOUT_SECONDS,
+    )
+    if not isinstance(data, list):
+        raise unexpected_format("IsThereAnyDeal")
+    entry = next((e for e in data if isinstance(e, dict) and e.get("id") == itad_id), None)
+    low = entry.get("low") if entry else None
+    if not low:
+        return None
+    try:
+        if low["price"]["currency"] != "USD":
+            raise ValueError("not USD")
+        price = parse_price(str(low["price"]["amount"]))
+        date = datetime.fromisoformat(low["timestamp"]) if low.get("timestamp") else None
+    except (KeyError, TypeError, ValueError, InvalidOperation) as exc:
+        raise unexpected_format("IsThereAnyDeal") from exc
+    return {"price": price, "date": date}
