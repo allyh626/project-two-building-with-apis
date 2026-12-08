@@ -18,22 +18,71 @@
       {% endif %}
     </div>
     <div class="card-body gap-3">
-      <div>
-        <h1 class="text-3xl font-bold">{{ saved.game.title }}</h1>
-        <div class="flex flex-wrap gap-1 mt-2">
-          <span class="badge badge-sm">{{ saved.get_state_display }}</span>
-          {% if saved.priority %}<span class="badge badge-sm badge-outline">{{ saved.get_priority_display }} priority</span>{% endif %}
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 class="text-3xl font-bold">{{ saved.game.title }}</h1>
+          <div class="flex flex-wrap gap-1 mt-2">
+            <span class="badge badge-sm">{{ saved.get_state_display }}</span>
+            {% include "games/includes/priority_badge.html" with suffix=" priority" %}
+          </div>
         </div>
+        {% if saved.game.buy_url %}
+          <a class="btn btn-primary" href="{{ saved.game.buy_url }}" target="_blank" rel="noopener noreferrer">Buy at {{ saved.game.store_name }} ↗</a>
+        {% endif %}
       </div>
       <div class="stats stats-vertical md:stats-horizontal bg-base-200 w-full">
         <div class="stat">
-          <div class="stat-title">Cheapest now</div>
+          <div class="stat-title">Current ({{ saved.game.store_name }})</div>
           <div class="stat-value text-2xl">${{ saved.game.current_price|floatformat:2 }}</div>
           <div class="stat-desc">Checked {{ saved.game.price_updated_at|date:"M j, Y g:i A" }}</div>
+        </div>
+        <div class="stat">
+          <div class="stat-title">Retail</div>
+          <div class="stat-value text-2xl">{% if saved.game.discount_percent %}<span class="line-through opacity-50">${{ saved.game.retail_price|floatformat:2 }}</span>{% else %}${{ saved.game.retail_price|floatformat:2 }}{% endif %}</div>
+          <div class="stat-desc">{% if saved.game.discount_percent %}<span class="badge badge-success badge-sm">−{{ saved.game.discount_percent }}%</span> now{% elif saved.game.current_price == saved.game.retail_price %}Full price{% elif saved.game.current_price > saved.game.retail_price %}Now above retail{% endif %}</div>
         </div>
       </div>
       <p class="text-xs opacity-60">Added {{ saved.date_added|date:"M j, Y" }}</p>
     </div>
   </div>
 </div>
+
+{% if form %}
+<form method="post" action="{% url 'games:saved_game_detail' saved.pk %}" class="card bg-base-100 shadow-sm max-w-xl">
+  {% csrf_token %}
+  <div class="card-body gap-3">
+    <h2 class="card-title text-lg">Your details</h2>
+    {% if form.non_field_errors %}
+      <div role="alert" class="alert alert-error alert-soft">
+        {% for error in form.non_field_errors %}<span>{{ error }}</span>{% endfor %}
+      </div>
+    {% endif %}
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Priority</legend>
+      <div class="join">
+        {% for choice in form.priority %}
+          <input type="radio" class="join-item btn btn-sm" name="{{ choice.data.name }}" value="{{ choice.data.value }}"
+                 id="{{ choice.id_for_label }}" aria-label="{{ choice.choice_label }}"
+                 {% if choice.data.selected %}checked{% endif %} required>
+        {% endfor %}
+      </div>
+      {% for error in form.priority.errors %}<p class="label text-error">{{ error }}</p>{% endfor %}
+    </fieldset>
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend"><label for="{{ form.notes.id_for_label }}">Notes</label></legend>
+      <textarea class="textarea w-full{% if form.notes.errors %} textarea-error{% endif %}" name="{{ form.notes.html_name }}"
+                id="{{ form.notes.id_for_label }}" rows="4" placeholder="Why you want it, or the price you're waiting for">{{ form.notes.value|default_if_none:"" }}</textarea>
+      {% for error in form.notes.errors %}<p class="label text-error">{{ error }}</p>{% endfor %}
+    </fieldset>
+    <div class="card-actions justify-between items-center">
+      <a class="btn btn-ghost btn-sm text-error" href="{% url 'games:saved_game_delete' saved.pk %}">Remove…</a>
+      <button type="submit" class="btn btn-neutral btn-sm">Save changes</button>
+    </div>
+  </div>
+</form>
+{% else %}
+<div class="card-actions">
+  <a class="btn btn-ghost btn-sm text-error" href="{% url 'games:saved_game_delete' saved.pk %}">Remove…</a>
+</div>
+{% endif %}
 {% endblock %}

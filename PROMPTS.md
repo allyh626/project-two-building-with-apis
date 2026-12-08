@@ -28,6 +28,33 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-08 — Phase 4: Wishlist cards with deal details, detail-page editing of priority and notes, removal with a confirmation page
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase four`
+2. yes those behaviors are good, continue *(approved 3 TDD behaviors: editing priority and notes saves and shows a success message; removal needs the confirmation page and keeps the Game and its snapshots; the card and detail page show price, retail with discount, store name and a Buy link to CheapShark's redirect with the deal ID)*
+3. yes you can make it pass *(behavior 1 RED approved)*
+4. yes move on to behavior 2
+5. yes make it pass *(behavior 2 RED approved, including the heading, warning and success wordings)*
+6. yes move on to behavior 3 *(sent twice)*
+7. yes *(behavior 3 RED approved, including passing CheapShark's already-encoded deal ID through unchanged)*
+
+### Summary
+- **Outcome:**
+  - `games/stores.py` holds a fixed CheapShark store ID→name map (checked against the live `/stores` list with one call), with a "Store #N" fallback, and `buy_url()`. It builds `https://www.cheapshark.com/redirect?dealID=…`, decoding then encoding the deal ID once, so CheapShark's already-encoded IDs are never double-encoded. An empty deal ID gives no link.
+  - `Game` gained `store_name`, `buy_url` and `discount_percent` (whole percent, half up, capped at 99 unless the game is free).
+  - Wishlist cards show a discount badge, a priority badge (shared include `games/includes/priority_badge.html`), the price with retail struck through, "Cheapest at <store>" and "Buy at <store> ↗". The detail page has the Buy button, Current and Retail stats, and a "Your details" form (priority radios, notes) that POSTs to `/my-games/<pk>/` through `WishlistDetailsForm` in `games/forms.py`.
+  - `/my-games/<pk>/delete/`: GET shows a confirmation page warning that notes, rating and collection links will be lost. POST deletes only the `SavedGame` (the `Game` and snapshots stay) and redirects to My games with "Removed <title> from your list."
+  - 137 tests pass (was 106). Ruff check and format, `manage.py check` and `makemigrations --check` pass (no migration needed). CSS rebuilt. Phase 4 boxes ticked in the plan.
+- **Deviations:**
+  - All three TDD behaviors were accepted as proposed. No user corrections.
+  - Store names are a static map rather than a `/stores` call on each page, so pages make no provider calls.
+- **Sideways:**
+  - Behavior 1's first draft included a second test (invalid priority). It was cut to keep one test per TDD cycle and added back as a normal test afterwards.
+  - A test first matched the radio button markup with its exact whitespace. A scripted replace to fix it silently didn't apply (its search text didn't match the file). This was caught on re-reading, and the assertion was rewritten with a regex.
+  - A live check of a Buy link with curl got a 403 from CheapShark (likely bot protection against non-browser clients). Retrying with a browser User-Agent was blocked by the permission check, so the Buy link is left to the manual browser check.
+  - The medium code review gave 6 findings. Fixed: the edit form could give an obtained game a priority (the form is now only shown and accepted for wishlist games); a 99.5%+ discount on a paid game showed "−100%"; "Full price" showed for a price above retail; an empty deal ID still showed a Buy button. Skipped: the state rules in model `clean()` (Phase 7 in the plan), and the warning mentioning rating and collections before they exist (user story 21 asks for that wording).
+
 ## 2026-12-07 — Phase 3: Save to wishlist (Game, PriceSnapshot, SavedGame), duplicate and outage handling, basic My games and detail pages
 
 ### Prompts

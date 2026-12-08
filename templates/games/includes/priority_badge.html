@@ -1,0 +1,1 @@
+{% if saved.priority == 3 %}<span class="badge badge-error badge-sm {{ extra_class }}">High{{ suffix }}</span>{% elif saved.priority == 2 %}<span class="badge badge-warning badge-sm {{ extra_class }}">Medium{{ suffix }}</span>{% elif saved.priority == 1 %}<span class="badge badge-ghost badge-sm {{ extra_class }}">Low{{ suffix }}</span>{% endif %}

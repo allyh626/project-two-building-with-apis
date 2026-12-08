@@ -140,10 +140,10 @@ Removing a game goes through a confirmation page that warns its notes, rating an
 
 ### Acceptance criteria
 
-- [ ] The card and the detail page show price, retail, discount and store, and Buy links to the CheapShark redirect URL with the deal ID.
-- [ ] Editing priority and notes saves and shows a success message.
-- [ ] Removal requires the confirmation page. After it, the `SavedGame` is gone and the `Game` and its snapshots remain.
-- [ ] Editing or removing another user's saved game returns 404.
+- [x] The card and the detail page show price, retail, discount and store, and Buy links to the CheapShark redirect URL with the deal ID.
+- [x] Editing priority and notes saves and shows a success message.
+- [x] Removal requires the confirmation page. After it, the `SavedGame` is gone and the `Game` and its snapshots remain.
+- [x] Editing or removing another user's saved game returns 404.
 
 ---
 

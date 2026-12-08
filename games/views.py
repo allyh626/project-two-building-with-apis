@@ -10,6 +10,7 @@ from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
 from . import services, wishlist
+from .forms import WishlistDetailsForm
 from .models import SavedGame
 
 logger = logging.getLogger(__name__)
@@ -29,7 +30,34 @@ def my_games(request):
 @login_required
 def saved_game_detail(request, pk):
     saved = get_object_or_404(SavedGame.objects.select_related("game"), pk=pk, user=request.user)
-    return render(request, "games/saved_game_detail.html", {"saved": saved})
+    if saved.state != SavedGame.State.WISHLIST:
+        # Priority belongs only to wishlist games. Obtained games get their own form in Phase 7.
+        if request.method == "POST":
+            messages.error(request, "Details for obtained games can't be edited yet.")
+            return redirect("games:saved_game_detail", pk=saved.pk)
+        return render(request, "games/saved_game_detail.html", {"saved": saved, "form": None})
+    if request.method == "POST":
+        form = WishlistDetailsForm(request.POST, instance=saved)
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Saved your changes to {saved.game.title}.")
+            return redirect("games:saved_game_detail", pk=saved.pk)
+    else:
+        form = WishlistDetailsForm(instance=saved)
+    return render(request, "games/saved_game_detail.html", {"saved": saved, "form": form})
+
+
+@login_required
+def saved_game_delete(request, pk):
+    """GET asks for confirmation. POST removes only this SavedGame: the shared Game and its
+    price history are kept."""
+    saved = get_object_or_404(SavedGame.objects.select_related("game"), pk=pk, user=request.user)
+    if request.method == "POST":
+        title = saved.game.title
+        saved.delete()
+        messages.success(request, f"Removed {title} from your list.")
+        return redirect("games:my_games")
+    return render(request, "games/saved_game_confirm_delete.html", {"saved": saved})
 
 
 @login_required

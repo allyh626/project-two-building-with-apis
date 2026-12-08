@@ -1,7 +1,11 @@
 """Models for GameWish."""
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from django.conf import settings
 from django.db import models
+
+from . import stores
 
 
 class Game(models.Model):
@@ -25,6 +29,24 @@ class Game(models.Model):
 
     def __str__(self):
         return self.title
+
+    @property
+    def store_name(self):
+        return stores.store_name(self.current_store_id)
+
+    @property
+    def buy_url(self):
+        return stores.buy_url(self.current_deal_id)
+
+    @property
+    def discount_percent(self):
+        """Whole-percent discount from retail, 0 when the game isn't below retail."""
+        if self.retail_price <= 0 or self.current_price >= self.retail_price:
+            return 0
+        saving = (self.retail_price - self.current_price) / self.retail_price * 100
+        percent = int(saving.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        # Only a free game is 100% off, however close a cheap one rounds.
+        return min(percent, 99) if self.current_price > 0 else percent
 
 
 class PriceSnapshot(models.Model):

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Remove {{ saved.game.title }}{% endblock %}
+{% block content %}
+<div class="breadcrumbs text-sm">
+  <ul>
+    <li><a href="{% url 'games:my_games' %}">My games</a></li>
+    <li><a href="{% url 'games:saved_game_detail' saved.pk %}">{{ saved.game.title }}</a></li>
+    <li>Remove</li>
+  </ul>
+</div>
+
+<div class="card bg-base-100 shadow-sm max-w-xl">
+  <div class="card-body gap-3">
+    <h1 class="card-title text-2xl">Remove {{ saved.game.title }} from your list?</h1>
+    <div role="alert" class="alert alert-warning alert-soft">
+      <span>Your notes, rating and collection links for this game will be lost.</span>
+    </div>
+    <p class="text-sm opacity-70">You can save it again from Browse games later, but it will start fresh.</p>
+    {% url 'games:saved_game_delete' saved.pk as delete_url %}
+    <form method="post" action="{{ delete_url }}" class="card-actions justify-end">
+      {% csrf_token %}
+      <a class="btn btn-ghost" href="{% url 'games:saved_game_detail' saved.pk %}">Cancel</a>
+      <button type="submit" class="btn btn-error">Remove</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
