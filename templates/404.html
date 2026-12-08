@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<div class="card bg-base-100 shadow-sm">
+  <div class="card-body items-center text-center">
+    <h1 class="card-title text-2xl">We couldn't find that page.</h1>
+    <p class="text-sm">It may have been removed, or the link may be wrong.</p>
+    <div class="card-actions mt-2">
+      <a class="btn btn-primary btn-sm" href="{% url 'games:my_games' %}">Go to My games</a>
+      <a class="btn btn-ghost btn-sm" href="{% url 'games:browse' %}">Browse games</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

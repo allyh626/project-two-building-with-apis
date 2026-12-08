@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+{% comment %}
+  Rendered by Django with no context when something unexpected breaks, so this page stays
+  standalone (no base template, no user or request data) and only loads the local CSS.
+{% endcomment %}
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong · GameWish</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="min-h-screen bg-base-200">
+  <div class="navbar bg-base-100 shadow-sm px-4">
+    <a class="text-lg font-black" href="/">🎮 GameWish</a>
+  </div>
+  <main class="max-w-7xl mx-auto p-4 lg:p-6">
+    <div class="card bg-base-100 shadow-sm">
+      <div class="card-body items-center text-center">
+        <h1 class="card-title text-2xl">Something went wrong on our end.</h1>
+        <p class="text-sm">The problem has been logged and your saved games are safe. Please try again in a moment.</p>
+        <div class="card-actions mt-2">
+          <a class="btn btn-primary btn-sm" href="/">Back to GameWish</a>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

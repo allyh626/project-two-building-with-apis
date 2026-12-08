@@ -91,11 +91,11 @@ Move the request helper and user-facing error type into the `games` service laye
 
 ### Acceptance criteria
 
-- [ ] Searching a title shows result cards with thumbnail, title and cheapest price.
-- [ ] A search with no results suggests checking the spelling or shortening the title.
-- [ ] A timeout, connection error, 429 (with the wait time when Retry-After is given), 5xx, bad JSON or an unexpected response shape each produce their own message.
-- [ ] Every outgoing request sends the app User-Agent and uses a 10-second timeout.
-- [ ] Tests fake CheapShark with `responses` and cover a successful search, an empty search and each failure type.
+- [x] Searching a title shows result cards with thumbnail, title and cheapest price.
+- [x] A search with no results suggests checking the spelling or shortening the title.
+- [x] A timeout, connection error, 429 (with the wait time when Retry-After is given), 5xx, bad JSON or an unexpected response shape each produce their own message.
+- [x] Every outgoing request sends the app User-Agent and uses a 10-second timeout.
+- [x] Tests fake CheapShark with `responses` and cover a successful search, an empty search and each failure type.
 
 ---
 

@@ -37,6 +37,8 @@ Each entry has this shape:
 4. yes move on to behavior 2
 5. yes make it pass *(behavior 2 RED approved, including the message wording table)*
 6. yes finish the rest of phase two
+7. okay do all of the acceptance requirements in the plan get carried out by this implementation?
+8. yes if you could add those error pages as well and check off the boxes for phase two acceptance criteria
 
 ### Summary
 - **Outcome:**
@@ -47,14 +49,17 @@ Each entry has this shape:
   - A project-level `conftest.py` turns on a `responses` mock for every test, so an unregistered request fails instead of reaching a real API. It also holds the shared `logged_in_client` fixture and a `load_fixture()` helper for JSON payloads in `games/tests/fixtures/`.
   - 59 tests pass (was 17). `ruff check` passes. CSS was rebuilt for the new classes.
   - Manual checks: `check_apis.py` ran live on the moved helpers (CheapShark OK, ITAD OK), and a live `search_games("hollow knight")` returned 7 parsed results.
+  - After an acceptance-criteria audit (all five met; story 53 only partly covered), friendly `404.html` (in the site layout) and `500.html` (standalone, no context, local CSS only) were added, with tests that the 500 page hides the exception text. 61 tests pass. The Phase 2 boxes in `plans/game-wishlist.md` were ticked.
 - **Deviations:**
   - Both proposed TDD behaviors and the proposed message wording were accepted as written.
+  - Follow-up question: whether the implementation meets every acceptance criterion. The agent said yes, and noted two gaps: no custom error pages for story 53, and "every request" relying on `request_json` being the only HTTP caller. The user asked for the error pages.
 - **Sideways:**
   - Behavior 1's first run crashed with `IndexError` (no request made) instead of failing an assertion. A `len(calls) == 1` assertion was added before showing RED.
   - Behavior 2's first run raised exceptions in every case. The view got an `ApiError` catch as scaffolding, and the test got `raise_request_exception = False` so a crash shows up as a 500 response and fails the `status_code == 200` assertion.
   - The medium code review found that moving `request_json` had dropped the provider's error reason from the script's output (important). Fixed by adding `ApiError.detail`. The six nits were also fixed: "None" titles, NaN/negative prices, TLS errors blaming the user's internet, a trailing space after cutting the query, and "in 0 seconds". The ITAD 401/403 key hint now lives only in the script; the app's ITAD calls arrive in Phase 5.
   - The test fixture first used made-up CheapShark game IDs. After the live run they were changed to the real ones (Portal 82, Portal 2 36).
   - `ruff format --check` still reports only `scripts/check_apis.py`, left unformatted because that is still the user's open decision.
+  - A new 404 test expected an HTML-escaped apostrophe that is really plain template text (the same slip as in Phase 1), and a file-based "no external assets" test was too weak. Both were replaced with checks on the rendered pages.
   - The PROMPTS.md edit failed because the agent's anchor text had the wrong indentation, but the phase commit (789e957) was sent in parallel and pushed without the log. The log went out in a separate follow-up commit.
 
 ## 2026-12-07 — Phase 1: Django skeleton, sign-up/login/logout, login-required pages, local Tailwind + daisyUI build
