@@ -3,17 +3,9 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 PROJECT_ROOT = Path(settings.BASE_DIR)
-
-
-@pytest.fixture
-def logged_in_client(client, db):
-    user = get_user_model().objects.create_user(username="player", password="a-Strong-pass-123")
-    client.force_login(user)
-    return client
 
 
 @pytest.mark.parametrize("name", ["games:my_games", "games:browse"])

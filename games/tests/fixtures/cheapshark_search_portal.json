@@ -1,0 +1,20 @@
+[
+  {
+    "gameID": "82",
+    "steamAppID": "400",
+    "cheapest": "9.99",
+    "cheapestDealID": "6Rm%2FQ2%2FyD%2BoaiSPjW0X1Zc9zNWoWvRSpAz1NLgK2Yfg%3D",
+    "external": "Portal",
+    "internalName": "PORTAL",
+    "thumb": "https://cdn.cloudflare.steamstatic.com/steam/apps/400/capsule_sm_120.jpg"
+  },
+  {
+    "gameID": "36",
+    "steamAppID": "620",
+    "cheapest": "1.99",
+    "cheapestDealID": "Kx2u6%2Fo8Z%2B1sXyFgGpL0n8aEo8jq2Xr0ZbJtPvq3K1c%3D",
+    "external": "Portal 2",
+    "internalName": "PORTAL2",
+    "thumb": "https://cdn.cloudflare.steamstatic.com/steam/apps/620/capsule_sm_120.jpg"
+  }
+]

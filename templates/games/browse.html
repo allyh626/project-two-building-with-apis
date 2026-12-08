@@ -1,11 +1,61 @@
 {% extends "base.html" %}
 {% block title %}Browse games{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">Browse games</h1>
-<div class="card bg-base-100 shadow-sm">
-  <div class="card-body items-center text-center">
-    <h2 class="card-title">Game search is coming soon.</h2>
-    <p class="text-sm">You'll be able to search PC games across about 30 stores here.</p>
+<div class="hero bg-base-100 rounded-box">
+  <div class="hero-content text-center py-8 w-full">
+    <div class="w-full max-w-xl space-y-3">
+      <h1 class="text-3xl font-bold">Find PC game deals</h1>
+      <form method="get" action="{% url 'games:browse' %}" class="join w-full" role="search">
+        <input name="q" type="search" class="input join-item w-full" placeholder="Game title, e.g. Hollow Knight"
+               value="{{ query }}" aria-label="Game title" maxlength="100">
+        <button type="submit" class="btn btn-primary join-item">Search</button>
+      </form>
+    </div>
   </div>
 </div>
+
+{% if results %}
+  <p class="text-sm opacity-70">{{ results|length }} result{{ results|length|pluralize }} from CheapShark</p>
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+    {% for game in results %}
+      <div class="card bg-base-100 shadow-sm overflow-hidden" data-testid="result-card">
+        <figure class="bg-base-300 h-28">
+          {% if game.thumbnail %}
+            <img src="{{ game.thumbnail }}" alt="" class="w-full h-28 object-cover" loading="lazy">
+          {% else %}
+            <span class="text-3xl" aria-hidden="true">🎮</span>
+          {% endif %}
+        </figure>
+        <div class="card-body p-4 gap-2">
+          <h2 class="card-title text-base leading-tight">{{ game.title }}</h2>
+          <div>
+            <span class="text-xs opacity-60">Cheapest now</span>
+            <div class="text-xl font-bold">${{ game.cheapest|floatformat:2 }}</div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% elif search_failed %}
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body items-center text-center">
+      <h2 class="card-title">Search is unavailable right now.</h2>
+      <p class="text-sm">Your saved games still work: <a class="link" href="{% url 'games:my_games' %}">open My games</a>.</p>
+    </div>
+  </div>
+{% elif query %}
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body items-center text-center">
+      <h2 class="card-title">No games found for “{{ query }}”.</h2>
+      <p class="text-sm">Check the spelling or try a shorter title.</p>
+    </div>
+  </div>
+{% else %}
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body items-center text-center">
+      <h2 class="card-title">Search about 30 stores for a PC game.</h2>
+      <p class="text-sm">Try <b>hollow knight</b>, <b>portal</b> or <b>hades</b>.</p>
+    </div>
+  </div>
+{% endif %}
 {% endblock %}

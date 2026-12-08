@@ -10,17 +10,23 @@ Settings come from a .env file at the repo root (see .env.example):
 
 Exit code: 0 if every provider is OK or SKIPPED, 1 if any provider FAILED.
 
-The fetch functions return plain data and never print, so they can be moved
-into the Django app (for example a services.py) later. All printing is in main().
+The request helper and error type live in the app's service layer (games/services.py)
+and are imported from there. The fetch functions here return plain data and never print;
+all printing is in main().
 """
 
 import argparse
 import os
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
-import requests
 from dotenv import load_dotenv
+
+# Let the script import the app's service layer when run as `python scripts/check_apis.py`.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from games.services import ApiError, build_headers, request_json  # noqa: E402
 
 CHEAPSHARK_BASE = "https://www.cheapshark.com/api/1.0"
 CHEAPSHARK_REDIRECT = "https://www.cheapshark.com/redirect?dealID={deal_id}"
@@ -28,81 +34,7 @@ ITAD_BASE = "https://api.isthereanydeal.com"
 ITAD_DOCS = "https://docs.isthereanydeal.com/"
 
 COUNTRY = "US"  # ITAD price region. CheapShark is always USD.
-TIMEOUT_SECONDS = 10
 MAX_RESULTS = 5
-APP_NAME = "cidm3312-game-tracker/0.1"
-
-
-class ApiError(Exception):
-    """A request failed. The message is meant to be shown to the user as-is."""
-
-
-# ---------------------------------------------------------------------------
-# Shared request helper
-# ---------------------------------------------------------------------------
-
-def build_headers(contact_email):
-    user_agent = f"{APP_NAME} ({contact_email})" if contact_email else APP_NAME
-    return {"User-Agent": user_agent, "Accept": "application/json"}
-
-
-def request_json(provider, method, url, headers, params=None, json_body=None):
-    """Send one request and return the parsed JSON, or raise ApiError with a useful message."""
-    try:
-        response = requests.request(
-            method, url, headers=headers, params=params, json=json_body, timeout=TIMEOUT_SECONDS
-        )
-    except requests.exceptions.Timeout as exc:
-        raise ApiError(
-            f"{provider} did not respond within {TIMEOUT_SECONDS}s. Try again shortly."
-        ) from exc
-    except requests.exceptions.ConnectionError as exc:
-        raise ApiError(
-            f"Could not connect to {provider}. Check your internet connection."
-        ) from exc
-    except requests.exceptions.RequestException as exc:
-        raise ApiError(f"Request to {provider} failed: {exc}") from exc
-
-    status = response.status_code
-    if status in (401, 403):
-        hint = ""
-        if provider == "ITAD":
-            hint = (
-                " Your ITAD_API_KEY may be wrong, or this endpoint may need approval."
-                f" Check your app at {ITAD_DOCS}"
-            )
-        raise ApiError(f"{provider} refused the request ({status}).{hint}{describe_body(response)}")
-    if status == 429:
-        wait = response.headers.get("Retry-After")
-        when = f"in {wait}s" if wait else "in a few minutes"
-        raise ApiError(f"{provider} rate-limited us (429). Try again {when}.")
-    if status >= 500:
-        raise ApiError(
-            f"{provider} had a server error ({status}). It's on their end; try again later."
-        )
-    if status >= 400:
-        raise ApiError(f"{provider} rejected the request ({status}).{describe_body(response)}")
-
-    try:
-        return response.json()
-    except ValueError as exc:
-        raise ApiError(
-            f"{provider} sent a response that isn't valid JSON (status {status})."
-        ) from exc
-
-
-def describe_body(response):
-    """Pull a short error reason out of an error response, if there is one."""
-    try:
-        body = response.json()
-    except ValueError:
-        text = response.text.strip()
-        return f" Response: {text[:150]}" if text else ""
-    if isinstance(body, dict):
-        for key in ("details", "reason_phrase", "error", "message"):
-            if body.get(key):
-                return f" Reason: {body[key]}"
-    return ""
 
 
 # ---------------------------------------------------------------------------
@@ -285,7 +217,7 @@ def main():
     try:
         results["CheapShark"] = run_cheapshark(title, headers)
     except ApiError as exc:
-        print(f"ERROR: {exc}")
+        print(f"ERROR: {exc}" + (f" Reason: {exc.detail}" if exc.detail else ""))
         results["CheapShark"] = "FAILED"
 
     if not api_key:
@@ -298,7 +230,12 @@ def main():
         try:
             results["ITAD"] = run_itad(title, api_key, headers)
         except ApiError as exc:
-            print(f"ERROR: {exc}")
+            print(f"ERROR: {exc}" + (f" Reason: {exc.detail}" if exc.detail else ""))
+            if exc.status in (401, 403):
+                print(
+                    "  Your ITAD_API_KEY may be wrong, or this endpoint may need approval."
+                    f" Check your app at {ITAD_DOCS}"
+                )
             results["ITAD"] = "FAILED"
 
     print("\n=== Summary ===")
