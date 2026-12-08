@@ -28,6 +28,35 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-07 — Phase 2: Browse games with live CheapShark search, provider service layer, plain-language error messages
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase two`
+2. yes those behaviors are good *(approved 2 TDD behaviors: a search shows a card per result with thumbnail, title and cheapest price; each CheapShark failure shows its own plain-language message instead of an error page)*
+3. yes you can now make it pass *(behavior 1 RED approved)*
+4. yes move on to behavior 2
+5. yes make it pass *(behavior 2 RED approved, including the message wording table)*
+6. yes finish the rest of phase two
+
+### Summary
+- **Outcome:**
+  - `games/services.py` is the provider service layer. `ApiError`, `build_headers` and `request_json` moved there from `scripts/check_apis.py`, which now imports them. `ApiError` carries `status` (for Phase 6's "no longer listed") and `detail` (the provider's reason, for logs and the script, never shown to users).
+  - Errors are classified into plain-language messages: timeout, TLS failure, connection error, 429 with the `Retry-After` wait in words ("in 30 seconds", "in 3 minutes", "in a few minutes"), 5xx, other 4xx, bad JSON, and unexpected response shape. App User-Agent is `GameWish/0.1`, plus the contact email when set, with a 10-second timeout.
+  - `search_games(title)` calls CheapShark `/games?title=&limit=20` and validates each result (non-empty title, finite non-negative price, https-only thumbnail). Anything else becomes the "unexpected format" message.
+  - The Browse page follows the prototype: hero search form that keeps the query (cut to 100 characters), result card grid, and empty states for no query, no results ("Check the spelling or try a shorter title.") and search unavailable (links to My games). Failures add "Your saved games are unaffected." and are logged.
+  - A project-level `conftest.py` turns on a `responses` mock for every test, so an unregistered request fails instead of reaching a real API. It also holds the shared `logged_in_client` fixture and a `load_fixture()` helper for JSON payloads in `games/tests/fixtures/`.
+  - 59 tests pass (was 17). `ruff check` passes. CSS was rebuilt for the new classes.
+  - Manual checks: `check_apis.py` ran live on the moved helpers (CheapShark OK, ITAD OK), and a live `search_games("hollow knight")` returned 7 parsed results.
+- **Deviations:**
+  - Both proposed TDD behaviors and the proposed message wording were accepted as written.
+- **Sideways:**
+  - Behavior 1's first run crashed with `IndexError` (no request made) instead of failing an assertion. A `len(calls) == 1` assertion was added before showing RED.
+  - Behavior 2's first run raised exceptions in every case. The view got an `ApiError` catch as scaffolding, and the test got `raise_request_exception = False` so a crash shows up as a 500 response and fails the `status_code == 200` assertion.
+  - The medium code review found that moving `request_json` had dropped the provider's error reason from the script's output (important). Fixed by adding `ApiError.detail`. The six nits were also fixed: "None" titles, NaN/negative prices, TLS errors blaming the user's internet, a trailing space after cutting the query, and "in 0 seconds". The ITAD 401/403 key hint now lives only in the script; the app's ITAD calls arrive in Phase 5.
+  - The test fixture first used made-up CheapShark game IDs. After the live run they were changed to the real ones (Portal 82, Portal 2 36).
+  - `ruff format --check` still reports only `scripts/check_apis.py`, left unformatted because that is still the user's open decision.
+  - The PROMPTS.md edit failed because the agent's anchor text had the wrong indentation, but the phase commit (789e957) was sent in parallel and pushed without the log. The log went out in a separate follow-up commit.
+
 ## 2026-12-07 — Phase 1: Django skeleton, sign-up/login/logout, login-required pages, local Tailwind + daisyUI build
 
 ### Prompts
