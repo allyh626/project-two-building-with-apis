@@ -1,0 +1,34 @@
+{
+  "info": {
+    "title": "Portal",
+    "steamAppID": "400",
+    "thumb": "https://cdn.cloudflare.steamstatic.com/steam/apps/400/capsule_sm_120.jpg"
+  },
+  "cheapestPriceEver": {
+    "price": "0.99",
+    "date": 1338922508
+  },
+  "deals": [
+    {
+      "storeID": "1",
+      "dealID": "6Rm%2FQ2%2FyD%2BoaiSPjW0X1Zc9zNWoWvRSpAz1NLgK2Yfg%3D",
+      "price": "9.99",
+      "retailPrice": "9.99",
+      "savings": "0.000000"
+    },
+    {
+      "storeID": "7",
+      "dealID": "pX5eLqY%2BQ1xQm0b8k4dCw2y0r7ZbJtPvq3K1cAa1B2c%3D",
+      "price": "1.99",
+      "retailPrice": "9.99",
+      "savings": "80.080080"
+    },
+    {
+      "storeID": "25",
+      "dealID": "Zz9yQ0fM%2Bq3n7r5t1vXk2Lw8hJ6gF4dS0aP9oI8uY7t%3D",
+      "price": "4.99",
+      "retailPrice": "9.99",
+      "savings": "50.050050"
+    }
+  ]
+}

@@ -14,7 +14,7 @@
     {% if user.is_authenticated %}
       <ul class="menu menu-horizontal gap-1">
         <li><a href="{% url 'games:browse' %}" class="{% if request.resolver_match.url_name == 'browse' %}menu-active{% endif %}">🔍 Browse games</a></li>
-        <li><a href="{% url 'games:my_games' %}" class="{% if request.resolver_match.url_name == 'my_games' %}menu-active{% endif %}">♡ My games</a></li>
+        <li><a href="{% url 'games:my_games' %}" class="{% if request.resolver_match.url_name == 'my_games' or request.resolver_match.url_name == 'saved_game_detail' %}menu-active{% endif %}">♡ My games <span class="badge badge-sm" data-testid="wishlist-count">{{ wishlist_count }}</span></a></li>
       </ul>
       <details class="dropdown dropdown-end">
         <summary class="btn btn-ghost btn-sm">{{ user.username }} ▾</summary>

@@ -1,11 +1,44 @@
 {% extends "base.html" %}
 {% block title %}My games{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold">My games</h1>
-<div class="card bg-base-100 shadow-sm">
-  <div class="card-body items-center text-center">
-    <h2 class="card-title">Your wishlist is empty.</h2>
-    <p class="text-sm">Find a game to track on <a class="link" href="{% url 'games:browse' %}">Browse games</a>.</p>
-  </div>
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <h1 class="text-2xl font-bold">My games</h1>
+  <span class="text-sm opacity-70">Wishlist ({{ saved_games|length }})</span>
 </div>
+
+{% if saved_games %}
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+    {% for saved in saved_games %}
+      {% url 'games:saved_game_detail' saved.pk as detail_url %}
+      <div class="card bg-base-100 shadow-sm overflow-hidden" data-testid="saved-game-card">
+        <figure class="bg-base-300 h-28">
+          <a href="{{ detail_url }}" class="w-full h-28 flex items-center justify-center" tabindex="-1" aria-hidden="true">
+            {% if saved.game.thumbnail %}
+              <img src="{{ saved.game.thumbnail }}" alt="" class="w-full h-28 object-cover" loading="lazy">
+            {% else %}
+              <span class="text-3xl">🎮</span>
+            {% endif %}
+          </a>
+        </figure>
+        <div class="card-body p-4 gap-2">
+          <h2 class="card-title text-base leading-tight">
+            <a class="link link-hover" href="{{ detail_url }}">{{ saved.game.title }}</a>
+          </h2>
+          <div>
+            <span class="text-xs opacity-60">Cheapest now</span>
+            <div class="text-2xl font-bold">${{ saved.game.current_price|floatformat:2 }}</div>
+          </div>
+          <div class="text-xs opacity-60 mt-auto">Added {{ saved.date_added|date:"M j, Y" }}</div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body items-center text-center">
+      <h2 class="card-title">Your wishlist is empty.</h2>
+      <p class="text-sm">Find a game to track on <a class="link" href="{% url 'games:browse' %}">Browse games</a>.</p>
+    </div>
+  </div>
+{% endif %}
 {% endblock %}

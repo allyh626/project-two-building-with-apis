@@ -2,9 +2,14 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.html import format_html
+from django.utils.http import urlencode
+from django.views.decorators.http import require_POST
 
-from . import services
+from . import services, wishlist
+from .models import SavedGame
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +19,16 @@ MAX_QUERY_LENGTH = 100
 
 @login_required
 def my_games(request):
-    return render(request, "games/my_games.html")
+    wishlist_games = SavedGame.objects.filter(
+        user=request.user, state=SavedGame.State.WISHLIST
+    ).select_related("game")
+    return render(request, "games/my_games.html", {"saved_games": wishlist_games})
+
+
+@login_required
+def saved_game_detail(request, pk):
+    saved = get_object_or_404(SavedGame.objects.select_related("game"), pk=pk, user=request.user)
+    return render(request, "games/saved_game_detail.html", {"saved": saved})
 
 
 @login_required
@@ -31,5 +45,54 @@ def browse(request):
             )
             messages.error(request, f"{exc} {SAVED_GAMES_UNAFFECTED}")
             search_failed = True
+    mark_saved_results(request.user, results)
     context = {"query": query, "results": results, "search_failed": search_failed}
     return render(request, "games/browse.html", context)
+
+
+@login_required
+@require_POST
+def save_game(request):
+    query = request.POST.get("q", "")[:MAX_QUERY_LENGTH].strip()
+    game_id = request.POST.get("game_id", "")
+    try:
+        saved = wishlist.save_game(request.user, game_id)
+    except wishlist.InvalidGameId as exc:
+        messages.error(request, str(exc))
+    except wishlist.AlreadySaved as exc:
+        messages.info(request, link_to_saved_game(str(exc), exc.saved_game))
+    except services.ApiError as exc:
+        logger.warning(
+            "CheapShark lookup for game %r failed: %s %s", game_id, exc, exc.detail, exc_info=True
+        )
+        messages.error(request, f"{exc} {SAVED_GAMES_UNAFFECTED}")
+    else:
+        messages.success(
+            request, link_to_saved_game(f"Saved {saved.game.title} to your wishlist.", saved)
+        )
+    return redirect(browse_url(query))
+
+
+def mark_saved_results(user, results):
+    """Set result["saved"] to the user's SavedGame for each result they already saved, else None."""
+    if not results:
+        return
+    saved_by_id = {
+        saved.game.cheapshark_id: saved
+        for saved in SavedGame.objects.filter(
+            user=user, game__cheapshark_id__in=[result["id"] for result in results]
+        ).select_related("game")
+    }
+    for result in results:
+        result["saved"] = saved_by_id.get(result["id"])
+
+
+def browse_url(query):
+    url = reverse("games:browse")
+    return f"{url}?{urlencode({'q': query})}" if query else url
+
+
+def link_to_saved_game(text, saved):
+    """A message with a link to the saved game. The text is escaped, the link kept."""
+    url = reverse("games:saved_game_detail", args=[saved.pk])
+    return format_html('{} <a class="link" href="{}">View it</a>', text, url)

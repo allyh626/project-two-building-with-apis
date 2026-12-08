@@ -3,7 +3,7 @@ from django.urls import reverse
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("path", ["/", "/my-games/", "/browse/"])
+@pytest.mark.parametrize("path", ["/", "/my-games/", "/my-games/1/", "/browse/"])
 def test_anonymous_visitor_is_redirected_to_login(client, path):
     response = client.get(path, follow=True)
 
@@ -12,3 +12,12 @@ def test_anonymous_visitor_is_redirected_to_login(client, path):
     assert status == 302
     assert final_url.startswith(reverse("login"))
     assert response.templates[0].name == "registration/login.html"
+
+
+@pytest.mark.django_db
+def test_anonymous_save_is_redirected_to_login_and_calls_no_provider(client, fake_http):
+    response = client.post("/browse/save/", {"game_id": "82", "q": "portal"})
+
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("login"))
+    assert len(fake_http.calls) == 0

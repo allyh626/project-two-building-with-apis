@@ -32,6 +32,20 @@
             <span class="text-xs opacity-60">Cheapest now</span>
             <div class="text-xl font-bold">${{ game.cheapest|floatformat:2 }}</div>
           </div>
+          <div class="card-actions mt-auto pt-1">
+            {% if game.saved %}
+              <a class="btn btn-sm btn-ghost btn-block" href="{% url 'games:saved_game_detail' game.saved.pk %}">
+                ✓ {% if game.saved.state == "obtained" %}Obtained{% else %}On wishlist{% endif %} · View
+              </a>
+            {% else %}
+              <form method="post" action="{% url 'games:save_game' %}" class="w-full">
+                {% csrf_token %}
+                <input type="hidden" name="game_id" value="{{ game.id }}">
+                <input type="hidden" name="q" value="{{ query }}">
+                <button type="submit" class="btn btn-sm btn-primary btn-block">♡ Save to wishlist</button>
+              </form>
+            {% endif %}
+          </div>
         </div>
       </div>
     {% endfor %}

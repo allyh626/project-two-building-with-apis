@@ -1,1 +1,79 @@
-"""Models for GameWish (added from Phase 3)."""
+"""Models for GameWish."""
+
+from django.conf import settings
+from django.db import models
+
+
+class Game(models.Model):
+    """One PC game, shared by every user who saves it.
+
+    The latest cheapest deal is stored here so list filters and sorts need no subqueries.
+    """
+
+    cheapshark_id = models.CharField(max_length=20, unique=True)
+    steam_app_id = models.CharField(max_length=20, blank=True)
+    title = models.CharField(max_length=255)
+    thumbnail = models.URLField(max_length=500, blank=True)
+    current_price = models.DecimalField(max_digits=8, decimal_places=2)
+    retail_price = models.DecimalField(max_digits=8, decimal_places=2)
+    current_store_id = models.CharField(max_length=10)
+    current_deal_id = models.CharField(max_length=200)
+    price_updated_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["title"]
+
+    def __str__(self):
+        return self.title
+
+
+class PriceSnapshot(models.Model):
+    """The cheapest deal across stores for a Game at one moment."""
+
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="snapshots")
+    price = models.DecimalField(max_digits=8, decimal_places=2)
+    retail_price = models.DecimalField(max_digits=8, decimal_places=2)
+    store_id = models.CharField(max_length=10)
+    deal_id = models.CharField(max_length=200)
+    fetched_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-fetched_at", "-pk"]
+        get_latest_by = ["fetched_at", "pk"]
+
+    def __str__(self):
+        return f"{self.game} ${self.price} at {self.fetched_at:%Y-%m-%d %H:%M}"
+
+
+class SavedGame(models.Model):
+    """One user's record of one game, on their wishlist or obtained."""
+
+    class State(models.TextChoices):
+        WISHLIST = "wishlist", "Wishlist"
+        OBTAINED = "obtained", "Obtained"
+
+    class Priority(models.IntegerChoices):
+        HIGH = 3, "High"
+        MEDIUM = 2, "Medium"
+        LOW = 1, "Low"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_games"
+    )
+    game = models.ForeignKey(Game, on_delete=models.PROTECT, related_name="saved_by")
+    state = models.CharField(max_length=10, choices=State, default=State.WISHLIST)
+    notes = models.TextField(blank=True, default="")
+    # Only wishlist games have a priority; null once a game is obtained (Phase 7).
+    priority = models.PositiveSmallIntegerField(
+        choices=Priority, default=Priority.MEDIUM, null=True, blank=True
+    )
+    date_added = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-priority", "-date_added"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "game"], name="unique_saved_game_per_user"),
+        ]
+
+    def __str__(self):
+        return f"{self.game} ({self.get_state_display()}) for {self.user}"

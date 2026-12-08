@@ -8,5 +8,7 @@ app_name = "games"
 urlpatterns = [
     path("", RedirectView.as_view(pattern_name="games:my_games"), name="home"),
     path("my-games/", views.my_games, name="my_games"),
+    path("my-games/<int:pk>/", views.saved_game_detail, name="saved_game_detail"),
     path("browse/", views.browse, name="browse"),
+    path("browse/save/", views.save_game, name="save_game"),
 ]

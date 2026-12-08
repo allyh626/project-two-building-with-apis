@@ -148,3 +148,62 @@ def parse_search_result(game):
         "cheapest": cheapest,
         "deal_id": str(game.get("cheapestDealID") or ""),
     }
+
+
+def lookup_game(game_id):
+    """Fetch one game from CheapShark by its game ID, for saving it.
+
+    Returns {"id", "steam_app_id", "title", "thumbnail", "cheapest": {"price", "retail_price",
+    "store_id", "deal_id"}}, where "cheapest" is the cheapest current deal across stores.
+    """
+    no_longer_listed = "CheapShark no longer lists this game."
+    try:
+        data = request_json("CheapShark", "GET", f"{CHEAPSHARK_BASE}/games", params={"id": game_id})
+    except ApiError as exc:
+        if exc.status == 404:
+            raise ApiError(no_longer_listed, status=exc.status, detail=exc.detail) from exc
+        raise
+    if data == []:
+        # Unknown IDs normally get a 404 with this body; treat a 200 the same way.
+        raise ApiError(no_longer_listed, detail="empty response")
+    if not isinstance(data, dict):
+        raise unexpected_format("CheapShark")
+    if data.get("deals") == []:
+        raise ApiError(no_longer_listed, detail="no deals")
+    try:
+        return parse_game_lookup(game_id, data)
+    except (KeyError, TypeError, ValueError, AttributeError, InvalidOperation) as exc:
+        raise unexpected_format("CheapShark") from exc
+
+
+def parse_price(value):
+    price = Decimal(value)
+    if not price.is_finite() or price < 0:
+        raise ValueError("bad price")
+    return price.quantize(Decimal("0.01"))
+
+
+def parse_deal(deal):
+    return {
+        "price": parse_price(deal["price"]),
+        "retail_price": parse_price(deal["retailPrice"]),
+        "store_id": str(deal["storeID"]),
+        "deal_id": str(deal["dealID"]),
+    }
+
+
+def parse_game_lookup(game_id, data):
+    """Turn a CheapShark game lookup into plain data. Raises ValueError (or KeyError /
+    TypeError) when a field the app relies on is missing or not usable."""
+    info = data["info"]
+    title = info["title"]
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("missing title")
+    deals = [parse_deal(deal) for deal in data["deals"]]
+    return {
+        "id": str(game_id),
+        "steam_app_id": str(info.get("steamAppID") or ""),
+        "title": title.strip(),
+        "thumbnail": safe_image_url(info.get("thumb")),
+        "cheapest": min(deals, key=lambda deal: deal["price"]),
+    }

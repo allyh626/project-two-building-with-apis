@@ -116,11 +116,11 @@ Results the user has already saved show "On wishlist" or "Obtained" with a link 
 
 ### Acceptance criteria
 
-- [ ] Saving creates exactly one `Game`, one `PriceSnapshot` and one `SavedGame` with the defaults.
-- [ ] Saving the same game twice gives an "already in your list" message, and the unique constraint holds.
-- [ ] When two users save the same game, they share one `Game` row.
-- [ ] A CheapShark failure while saving saves nothing and shows an error message.
-- [ ] My games shows only the current user's saved games, and another user's saved-game URL returns 404.
+- [x] Saving creates exactly one `Game`, one `PriceSnapshot` and one `SavedGame` with the defaults.
+- [x] Saving the same game twice gives an "already in your list" message, and the unique constraint holds.
+- [x] When two users save the same game, they share one `Game` row.
+- [x] A CheapShark failure while saving saves nothing and shows an error message.
+- [x] My games shows only the current user's saved games, and another user's saved-game URL returns 404.
 
 ---
 

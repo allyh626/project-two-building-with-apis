@@ -28,6 +28,37 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-07 — Phase 3: Save to wishlist (Game, PriceSnapshot, SavedGame), duplicate and outage handling, basic My games and detail pages
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase three`
+2. yes those are good tdd behaviors, continue *(approved 3 TDD behaviors: saving creates one Game, one snapshot and one SavedGame with the defaults; a duplicate save says "already in your list" and adds nothing; a CheapShark failure while saving saves nothing and shows an error. Also accepted the one-lookup design for Save)*
+3. yes i can pass now *(behavior 1 RED approved)*
+4. yes move on to behavior 2
+5. yes no w make it pass *(behavior 2 RED approved, including "no CheapShark call for a duplicate")*
+6. yes move on to behavior 3
+7. yes make it pass *(behavior 3 RED approved: 12 failure cases)*
+8. yes go ahead with the rest of phase 3
+
+### Summary
+- **Outcome:**
+  - Models `Game` (shared, unique CheapShark ID, latest cheapest deal), `PriceSnapshot` (cheapest deal at one time) and `SavedGame` (CASCADE user, PROTECT game, state, notes `""`, priority 3/2/1 default Medium, unique per user and game), with migration `0001_initial` and admin registrations.
+  - `services.lookup_game(id)` calls CheapShark `/games?id=` and returns the title, Steam app ID, thumbnail and the cheapest deal across stores. A 404, a 200 `[]` or an empty `deals` list becomes "CheapShark no longer lists this game."
+  - `games/wishlist.py` `save_game(user, cheapshark_id)` is shared logic for the pages and the Phase 10 API. It rejects a non-numeric ID (`InvalidGameId`) and an existing save (`AlreadySaved`) without calling CheapShark. It reuses a `Game` refreshed in the last 15 minutes without a call. Otherwise it looks the game up, then in one transaction updates the `Game`, adds a snapshot (for a known `Game` only when the price changed) and creates the `SavedGame`. A save race's `IntegrityError` becomes `AlreadySaved`.
+  - `POST /browse/save/` redirects back to `/browse/?q=…` with a success, info or error message. Success and duplicate messages link to the saved game, with the title escaped by `format_html`. CheapShark failures add "Your saved games are unaffected." and are logged.
+  - Browse cards show "♡ Save to wishlist" (a POST form with `game_id` and `q`) or "✓ On wishlist · View" / "✓ Obtained · View". My games lists the user's wishlist as basic cards with an empty state. `/my-games/<pk>/` is a minimal detail page (breadcrumb, title, price) that returns 404 for another user's game. The nav shows the wishlist count through a context processor.
+  - 99 tests pass (was 61). `ruff check`, `ruff format --check`, `manage.py check` and `makemigrations --check` pass. CSS was rebuilt. The Phase 3 boxes in `plans/game-wishlist.md` were ticked.
+  - Live smoke test against real CheapShark: search "portal" (20 cards), save Portal (1 Game, 1 snapshot, linked message), save again ("already in your list"), Browse badge and detail page OK.
+- **Deviations:**
+  - The PRD says the first snapshot comes "from the search result… no extra call". But the plan requires a CheapShark failure while saving to save nothing, and the API must accept only a trusted ID. So Save makes one `/games?id=` lookup, and the snapshot comes from it. The agent raised this with the TDD proposal and the user accepted it.
+  - The store is stored as CheapShark's `storeID`. Showing store names is left to Phase 4.
+  - All three TDD behaviors were accepted as proposed.
+- **Sideways:**
+  - Behavior 1's first run failed with `DoesNotExist` instead of an assertion. Row-count assertions were added first, plus the detail URL stub the test reverses. An earlier draft followed the redirect, which would have sent a second, mismatched CheapShark search; it was changed to check `Location` and the stored messages.
+  - Behavior 2's first draft "cleared" the first message by iterating it outside a request, which doesn't update the message storage. It now loads My games to show and clear it.
+  - The medium code review gave 5 findings. Fixed: re-saving a `Game` another user saved within 15 minutes no longer calls CheapShark. Also guarded: a 200 `[]` lookup is treated as "no longer listed". The review assumed CheapShark answers unknown IDs that way, but a live check showed a 404 with `[]`, which was already handled. Skipped: the missing check constraint and `mark_obtained()`/`mark_wishlist()` (both Phase 7 in the plan), and SQLite "database is locked" handling.
+  - The first live smoke test was piped into `manage.py shell`, whose interactive console broke the `for` loop. It was rerun with `shell -c`.
+
 ## 2026-12-07 — Phase 2: Browse games with live CheapShark search, provider service layer, plain-language error messages
 
 ### Prompts

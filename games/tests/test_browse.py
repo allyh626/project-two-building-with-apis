@@ -2,9 +2,12 @@ from html import unescape
 
 import pytest
 import requests
+from django.contrib.auth import get_user_model
 from django.urls import reverse
+from django.utils import timezone
 
 from conftest import load_fixture
+from games.models import Game, SavedGame
 
 CHEAPSHARK_GAMES_URL = "https://www.cheapshark.com/api/1.0/games"
 
@@ -155,3 +158,39 @@ def test_long_query_is_cut_to_100_characters_without_trailing_space(logged_in_cl
     logged_in_client.get(reverse("games:browse"), {"q": "a" * 99 + " b"})
 
     assert fake_http.calls[0].request.params["title"] == "a" * 99
+
+
+@pytest.mark.parametrize(
+    ("state", "label"),
+    [
+        (SavedGame.State.WISHLIST, "On wishlist · View"),
+        (SavedGame.State.OBTAINED, "Obtained · View"),
+    ],
+)
+def test_results_already_saved_link_to_the_saved_game_instead_of_save(
+    logged_in_client, fake_http, state, label
+):
+    fake_http.get(CHEAPSHARK_GAMES_URL, json=load_fixture("cheapshark_search_portal.json"))
+    user = get_user_model().objects.get(username="player")
+    portal = Game.objects.create(
+        cheapshark_id="82",
+        title="Portal",
+        current_price="9.99",
+        retail_price="9.99",
+        current_store_id="1",
+        current_deal_id="deal",
+        price_updated_at=timezone.now(),
+    )
+    priority = SavedGame.Priority.MEDIUM if state == SavedGame.State.WISHLIST else None
+    saved = SavedGame.objects.create(user=user, game=portal, state=state, priority=priority)
+
+    html = logged_in_client.get(reverse("games:browse"), {"q": "portal"}).content.decode()
+
+    detail_url = reverse("games:saved_game_detail", args=[saved.pk])
+    assert f'href="{detail_url}"' in html
+    assert label in html
+    # Only Portal 2 (not saved) still offers Save, posting its ID and the current query.
+    assert html.count("Save to wishlist") == 1
+    assert 'name="game_id" value="36"' in html
+    assert 'name="game_id" value="82"' not in html
+    assert 'name="q" value="portal"' in html
