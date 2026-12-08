@@ -2,6 +2,7 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import IntegrityError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.html import format_html
@@ -66,6 +67,11 @@ def save_game(request):
             "CheapShark lookup for game %r failed: %s %s", game_id, exc, exc.detail, exc_info=True
         )
         messages.error(request, f"{exc} {SAVED_GAMES_UNAFFECTED}")
+    except IntegrityError:
+        logger.exception(
+            "Saving game %r for user %s hit a write conflict", game_id, request.user.pk
+        )
+        messages.error(request, "That game couldn't be saved just now. Please try again.")
     else:
         messages.success(
             request, link_to_saved_game(f"Saved {saved.game.title} to your wishlist.", saved)

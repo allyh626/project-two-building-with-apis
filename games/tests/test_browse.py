@@ -194,3 +194,15 @@ def test_results_already_saved_link_to_the_saved_game_instead_of_save(
     assert 'name="game_id" value="36"' in html
     assert 'name="game_id" value="82"' not in html
     assert 'name="q" value="portal"' in html
+
+
+def test_one_unusable_result_is_skipped_and_the_rest_are_shown(logged_in_client, fake_http):
+    payload = load_fixture("cheapshark_search_portal.json")
+    payload[0]["cheapest"] = None
+    fake_http.get(CHEAPSHARK_GAMES_URL, json=payload)
+
+    html = logged_in_client.get(reverse("games:browse"), {"q": "portal"}).content.decode()
+
+    assert html.count('data-testid="result-card"') == 1
+    assert ">Portal 2</h2>" in html
+    assert 'role="alert"' not in html

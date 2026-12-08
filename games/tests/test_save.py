@@ -5,10 +5,12 @@ import pytest
 import responses
 from django.contrib.auth import get_user_model
 from django.contrib.messages import get_messages
+from django.db import IntegrityError
 from django.urls import reverse
 from django.utils import timezone
 
 from conftest import load_fixture
+from games import services, wishlist
 from games.models import Game, PriceSnapshot, SavedGame
 from games.tests.test_browse import FAILURES
 
@@ -241,3 +243,76 @@ def test_confirmation_message_escapes_the_provider_title(logged_in_client, fake_
 
     assert "<script>alert(1)</script>" not in html
     assert "Saved &lt;script&gt;alert(1)&lt;/script&gt; to your wishlist." in html
+
+
+def test_price_time_is_taken_after_the_cheapshark_lookup(logged_in_client, fake_http, monkeypatch):
+    real_lookup = services.lookup_game
+    lookup_started = {}
+
+    def slow_lookup(game_id):
+        lookup_started["at"] = timezone.now()
+        details = real_lookup(game_id)
+        lookup_started["finished"] = timezone.now()
+        return details
+
+    monkeypatch.setattr(services, "lookup_game", slow_lookup)
+    fake_portal_lookup(fake_http)
+
+    save(logged_in_client)
+
+    game = Game.objects.get()
+    assert game.price_updated_at >= lookup_started["finished"]
+    assert game.snapshots.get().fetched_at == game.price_updated_at
+
+
+def test_another_user_creating_the_same_game_at_the_same_moment_still_saves(
+    logged_in_client, fake_http, monkeypatch
+):
+    fake_portal_lookup(fake_http)
+    real_record_save = wishlist.record_save
+    calls = []
+
+    def lose_the_race_once(user, details, fetched_at):
+        calls.append(1)
+        if len(calls) == 1:
+            # The other request created the shared Game first.
+            Game.objects.create(
+                cheapshark_id=PORTAL_ID,
+                title="Portal",
+                current_price="9.99",
+                retail_price="9.99",
+                current_store_id="1",
+                current_deal_id="deal",
+                price_updated_at=fetched_at,
+            )
+            raise IntegrityError("UNIQUE constraint failed: games_game.cheapshark_id")
+        return real_record_save(user, details, fetched_at)
+
+    monkeypatch.setattr(wishlist, "record_save", lose_the_race_once)
+
+    response = save(logged_in_client)
+
+    assert len(calls) == 2
+    assert SavedGame.objects.count() == 1
+    assert Game.objects.get().current_price == Decimal("1.99")
+    assert "Saved Portal to your wishlist." in messages_of(response)[0]
+
+
+def test_a_write_conflict_that_keeps_failing_shows_a_message_not_an_error_page(
+    logged_in_client, fake_http, monkeypatch
+):
+    fake_portal_lookup(fake_http)
+
+    def always_conflict(user, details, fetched_at):
+        raise IntegrityError("simulated")
+
+    monkeypatch.setattr(wishlist, "record_save", always_conflict)
+    logged_in_client.raise_request_exception = False
+
+    response = save(logged_in_client)
+
+    assert response.status_code == 302
+    assert SavedGame.objects.count() == 0
+    [message] = get_messages(response.wsgi_request)
+    assert message.level_tag == "error"
+    assert "couldn't be saved just now" in str(message)

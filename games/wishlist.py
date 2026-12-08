@@ -51,24 +51,41 @@ def save_game(user, cheapshark_id):
         raise InvalidGameId()
     if existing := existing_saved_game(user, cheapshark_id):
         raise AlreadySaved(existing)
-    now = timezone.now()
     fresh_game = Game.objects.filter(
-        cheapshark_id=cheapshark_id, price_updated_at__gt=now - REFRESH_INTERVAL
+        cheapshark_id=cheapshark_id, price_updated_at__gt=timezone.now() - REFRESH_INTERVAL
     ).first()
-    details = None if fresh_game else services.lookup_game(cheapshark_id)
-    try:
-        if fresh_game:
-            with transaction.atomic():
-                return SavedGame.objects.create(user=user, game=fresh_game)
-        return record_save(user, details, now)
-    except IntegrityError:
-        # A second request saved the same game between the check above and this write.
-        if existing := existing_saved_game(user, cheapshark_id):
-            raise AlreadySaved(existing) from None
-        raise
+    if fresh_game:
+        return write_once_more_on_conflict(
+            user, cheapshark_id, lambda: create_saved_game(user, fresh_game)
+        )
+    details = services.lookup_game(cheapshark_id)
+    # Timestamp the moment the price was seen, after a lookup that may take seconds.
+    fetched_at = timezone.now()
+    return write_once_more_on_conflict(
+        user, cheapshark_id, lambda: record_save(user, details, fetched_at)
+    )
 
 
-def record_save(user, details, now):
+def write_once_more_on_conflict(user, cheapshark_id, write):
+    """Run `write`. If a request running at the same moment wins a unique constraint first:
+    when it saved this user's game, raise AlreadySaved; when it only created the shared Game
+    (another user saving the same new game), try once more, now updating that Game."""
+    for attempt in range(2):
+        try:
+            return write()
+        except IntegrityError:
+            if existing := existing_saved_game(user, cheapshark_id):
+                raise AlreadySaved(existing) from None
+            if attempt == 1:
+                raise
+
+
+def create_saved_game(user, game):
+    with transaction.atomic():
+        return SavedGame.objects.create(user=user, game=game)
+
+
+def record_save(user, details, fetched_at):
     cheapest = details["cheapest"]
     with transaction.atomic():
         game, _ = Game.objects.update_or_create(
@@ -81,7 +98,7 @@ def record_save(user, details, now):
                 "retail_price": cheapest["retail_price"],
                 "current_store_id": cheapest["store_id"],
                 "current_deal_id": cheapest["deal_id"],
-                "price_updated_at": now,
+                "price_updated_at": fetched_at,
             },
         )
         latest = game.snapshots.first()
@@ -92,6 +109,6 @@ def record_save(user, details, now):
                 retail_price=cheapest["retail_price"],
                 store_id=cheapest["store_id"],
                 deal_id=cheapest["deal_id"],
-                fetched_at=now,
+                fetched_at=fetched_at,
             )
         return SavedGame.objects.create(user=user, game=game)

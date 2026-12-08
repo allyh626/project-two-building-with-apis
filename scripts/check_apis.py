@@ -8,7 +8,10 @@ Settings come from a .env file at the repo root (see .env.example):
     ITAD_API_KEY   - required for ITAD; if missing, ITAD is skipped
     CONTACT_EMAIL  - optional; added to the User-Agent header
 
-Exit code: 0 if every provider is OK or SKIPPED, 1 if any provider FAILED.
+It also checks ITAD's Steam app ID lookup (/games/lookup/v1), which the app uses to match
+saved games to ITAD, using the Steam app ID of CheapShark's top match.
+
+Exit code: 0 if every check is OK or SKIPPED, 1 if any check FAILED.
 
 The request helper and error type live in the app's service layer (games/services.py)
 and are imported from there. The fetch functions here return plain data and never print;
@@ -26,7 +29,12 @@ from dotenv import load_dotenv
 # Let the script import the app's service layer when run as `python scripts/check_apis.py`.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from games.services import ApiError, build_headers, request_json  # noqa: E402
+from games.services import (  # noqa: E402
+    ApiError,
+    build_headers,
+    request_json,
+    unexpected_format,
+)
 
 CHEAPSHARK_BASE = "https://www.cheapshark.com/api/1.0"
 CHEAPSHARK_REDIRECT = "https://www.cheapshark.com/redirect?dealID={deal_id}"
@@ -43,7 +51,7 @@ MAX_RESULTS = 5
 
 
 def cheapshark_search(title, headers):
-    """Return up to MAX_RESULTS matches: [{"id", "title", "cheapest"}]."""
+    """Return up to MAX_RESULTS matches: [{"id", "steam_app_id", "title", "cheapest"}]."""
     data = request_json(
         "CheapShark",
         "GET",
@@ -52,7 +60,12 @@ def cheapshark_search(title, headers):
         params={"title": title, "limit": MAX_RESULTS},
     )
     return [
-        {"id": game.get("gameID"), "title": game.get("external"), "cheapest": game.get("cheapest")}
+        {
+            "id": game.get("gameID"),
+            "steam_app_id": game.get("steamAppID") or "",
+            "title": game.get("external"),
+            "cheapest": game.get("cheapest"),
+        }
         for game in data[:MAX_RESULTS]
     ]
 
@@ -110,6 +123,22 @@ def itad_search(title, api_key, headers):
     ]
 
 
+def itad_lookup_by_steam_app_id(steam_app_id, api_key, headers):
+    """Return {"id", "slug", "title", "type"} for the ITAD game with this Steam app ID,
+    or None when ITAD has no match (it answers {"found": false})."""
+    data = request_json(
+        "ITAD",
+        "GET",
+        f"{ITAD_BASE}/games/lookup/v1",
+        headers,
+        params={"appid": steam_app_id, "key": api_key},
+    )
+    if not data.get("found"):
+        return None
+    game = data.get("game") or {}
+    return {key: game.get(key) for key in ("id", "slug", "title", "type")}
+
+
 def itad_prices(game_id, api_key, headers):
     """Return {"history_low", "history_low_currency", "deals": [...]} for one game."""
     data = request_json(
@@ -160,16 +189,21 @@ def print_deals(deals):
         )
 
 
-def run_cheapshark(title, headers):
+def run_cheapshark_search(title, headers):
+    """Print CheapShark search results. Return the top match, or None when there are none."""
     print(f'\n=== CheapShark: searching for "{title}" ===')
     matches = cheapshark_search(title, headers)
     if not matches:
         print(f'No games found for "{title}". Check the spelling or try a shorter title.')
-        return "OK (no results)"
+        return None
     for i, game in enumerate(matches, start=1):
-        print(f" {i}. {game['title']} (gameID {game['id']}) - cheapest ${game['cheapest']}")
+        steam = f", Steam app {game['steam_app_id']}" if game["steam_app_id"] else ""
+        print(f" {i}. {game['title']} (gameID {game['id']}{steam}) - cheapest ${game['cheapest']}")
+    return matches[0]
 
-    details = cheapshark_prices(matches[0]["id"], headers)
+
+def run_cheapshark_prices(game, headers):
+    details = cheapshark_prices(game["id"], headers)
     print(f"\nPrices for #1, {details['title']}:")
     if details["cheapest_ever"]:
         date = ""
@@ -197,6 +231,36 @@ def run_itad(title, api_key, headers):
     print_deals(details["deals"])
     print("  Price data from IsThereAnyDeal.com")
     return "OK"
+
+
+def run_itad_lookup(game, api_key, headers):
+    print(f'\n=== IsThereAnyDeal: Steam app ID lookup for "{game["title"]}" ===')
+    match = itad_lookup_by_steam_app_id(game["steam_app_id"], api_key, headers)
+    if match is None:
+        print(f"ITAD has no game for Steam app ID {game['steam_app_id']}.")
+        return "OK (no match)"
+    print(
+        f"  Steam app {game['steam_app_id']} -> {match['title']}"
+        f" ({match['type']}, id {match['id']}, slug {match['slug']})"
+    )
+    print("  Game data from IsThereAnyDeal.com")
+    return "OK"
+
+
+# A response that parses as JSON but isn't shaped as expected surfaces as one of these.
+SHAPE_ERRORS = (AttributeError, IndexError, KeyError, TypeError, ValueError)
+
+
+def report_error(provider, exc):
+    """Print why a check failed: the ApiError message, or the unexpected-format message."""
+    if not isinstance(exc, ApiError):
+        exc = unexpected_format(provider)
+    print(f"ERROR: {exc}" + (f" Reason: {exc.detail}" if exc.detail else ""))
+    if provider == "ITAD" and exc.status in (401, 403):
+        print(
+            "  Your ITAD_API_KEY may be wrong, or this endpoint may need approval."
+            f" Check your app at {ITAD_DOCS}"
+        )
 
 
 def get_title(cli_title):
@@ -228,10 +292,15 @@ def main():
     headers = build_headers(os.getenv("CONTACT_EMAIL", "").strip())
 
     results = {}
+    top_match = None
     try:
-        results["CheapShark"] = run_cheapshark(title, headers)
-    except ApiError as exc:
-        print(f"ERROR: {exc}" + (f" Reason: {exc.detail}" if exc.detail else ""))
+        # Keep the top match even if the price check after it fails: the ITAD lookup uses it.
+        top_match = run_cheapshark_search(title, headers)
+        results["CheapShark"] = (
+            run_cheapshark_prices(top_match, headers) if top_match else "OK (no results)"
+        )
+    except (ApiError, *SHAPE_ERRORS) as exc:
+        report_error("CheapShark", exc)
         results["CheapShark"] = "FAILED"
 
     if not api_key:
@@ -240,21 +309,28 @@ def main():
             f" Register an app to get one: {ITAD_DOCS}"
         )
         results["ITAD"] = "SKIPPED (no key)"
+        results["ITAD lookup"] = "SKIPPED (no key)"
     else:
         try:
             results["ITAD"] = run_itad(title, api_key, headers)
-        except ApiError as exc:
-            print(f"ERROR: {exc}" + (f" Reason: {exc.detail}" if exc.detail else ""))
-            if exc.status in (401, 403):
-                print(
-                    "  Your ITAD_API_KEY may be wrong, or this endpoint may need approval."
-                    f" Check your app at {ITAD_DOCS}"
-                )
+        except (ApiError, *SHAPE_ERRORS) as exc:
+            report_error("ITAD", exc)
             results["ITAD"] = "FAILED"
+
+        if top_match is None or not top_match["steam_app_id"]:
+            reason = "no CheapShark match" if top_match is None else "no Steam app ID"
+            print(f"\n=== IsThereAnyDeal: Steam app ID lookup ===\nSkipped: {reason}.")
+            results["ITAD lookup"] = f"SKIPPED ({reason})"
+        else:
+            try:
+                results["ITAD lookup"] = run_itad_lookup(top_match, api_key, headers)
+            except (ApiError, *SHAPE_ERRORS) as exc:
+                report_error("ITAD", exc)
+                results["ITAD lookup"] = "FAILED"
 
     print("\n=== Summary ===")
     for provider, status in results.items():
-        print(f"  {provider:<11} {status}")
+        print(f"  {provider:<12} {status}")
     return 1 if "FAILED" in results.values() else 0
 
 

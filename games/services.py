@@ -4,10 +4,13 @@ Pages and (later) the API call these functions. They return plain data or raise 
 whose message is written for the user and can be shown as-is.
 """
 
+import logging
 from decimal import Decimal, InvalidOperation
 
 import requests
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 CHEAPSHARK_BASE = "https://www.cheapshark.com/api/1.0"
 TIMEOUT_SECONDS = 10
@@ -116,7 +119,8 @@ def request_json(provider, method, url, headers=None, params=None, json_body=Non
 
 def search_games(title):
     """Search CheapShark by title: [{"id", "steam_app_id", "title", "thumbnail", "cheapest",
-    "deal_id"}], at most SEARCH_LIMIT results."""
+    "deal_id"}], at most SEARCH_LIMIT results. A result that can't be used is logged and
+    skipped; ApiError is raised only when none of them can be."""
     data = request_json(
         "CheapShark",
         "GET",
@@ -125,10 +129,16 @@ def search_games(title):
     )
     if not isinstance(data, list):
         raise unexpected_format("CheapShark")
-    try:
-        return [parse_search_result(game) for game in data]
-    except (KeyError, TypeError, ValueError, AttributeError, InvalidOperation) as exc:
-        raise unexpected_format("CheapShark") from exc
+    results = []
+    for game in data:
+        try:
+            results.append(parse_search_result(game))
+        except KeyError, TypeError, ValueError, AttributeError, InvalidOperation:
+            # Skip one bad result rather than hide all the good ones.
+            logger.warning("Skipping unusable CheapShark search result: %r", game)
+    if data and not results:
+        raise unexpected_format("CheapShark")
+    return results
 
 
 def parse_search_result(game):
