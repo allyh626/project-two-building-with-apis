@@ -72,12 +72,12 @@ Set up the Django project, the `accounts` and `games` apps, and `.env`-driven se
 
 ### Acceptance criteria
 
-- [ ] Startup fails with a clear error when the secret key is missing from `.env`. `.env.example` lists every setting with blank values.
-- [ ] Signing up creates an account and lands the user on My games, already logged in.
-- [ ] Login and logout work, and logout is a POST.
-- [ ] An anonymous request to `/`, `/my-games/` or `/browse/` redirects to login.
-- [ ] The compiled CSS is built locally, and pages load no CDN assets.
-- [ ] pytest runs, with tests covering sign-up and the login-required redirect. Ruff passes.
+- [x] Startup fails with a clear error when the secret key is missing from `.env`. `.env.example` lists every setting with blank values.
+- [x] Signing up creates an account and lands the user on My games, already logged in.
+- [x] Login and logout work, and logout is a POST.
+- [x] An anonymous request to `/`, `/my-games/` or `/browse/` redirects to login.
+- [x] The compiled CSS is built locally, and pages load no CDN assets.
+- [x] pytest runs, with tests covering sign-up and the login-required redirect. Ruff passes.
 
 ---
 

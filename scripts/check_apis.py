@@ -41,11 +41,15 @@ MAX_RESULTS = 5
 # CheapShark (no key needed)
 # ---------------------------------------------------------------------------
 
+
 def cheapshark_search(title, headers):
     """Return up to MAX_RESULTS matches: [{"id", "title", "cheapest"}]."""
     data = request_json(
-        "CheapShark", "GET", f"{CHEAPSHARK_BASE}/games",
-        headers, params={"title": title, "limit": MAX_RESULTS},
+        "CheapShark",
+        "GET",
+        f"{CHEAPSHARK_BASE}/games",
+        headers,
+        params={"title": title, "limit": MAX_RESULTS},
     )
     return [
         {"id": game.get("gameID"), "title": game.get("external"), "cheapest": game.get("cheapest")}
@@ -90,11 +94,15 @@ def cheapshark_prices(game_id, headers):
 # IsThereAnyDeal (API key required)
 # ---------------------------------------------------------------------------
 
+
 def itad_search(title, api_key, headers):
     """Return up to MAX_RESULTS matches: [{"id", "title", "type"}]."""
     data = request_json(
-        "ITAD", "GET", f"{ITAD_BASE}/games/search/v1",
-        headers, params={"title": title, "results": MAX_RESULTS, "key": api_key},
+        "ITAD",
+        "GET",
+        f"{ITAD_BASE}/games/search/v1",
+        headers,
+        params={"title": title, "results": MAX_RESULTS, "key": api_key},
     )
     return [
         {"id": game.get("id"), "title": game.get("title"), "type": game.get("type")}
@@ -105,8 +113,12 @@ def itad_search(title, api_key, headers):
 def itad_prices(game_id, api_key, headers):
     """Return {"history_low", "history_low_currency", "deals": [...]} for one game."""
     data = request_json(
-        "ITAD", "POST", f"{ITAD_BASE}/games/prices/v3",
-        headers, params={"key": api_key, "country": COUNTRY}, json_body=[game_id],
+        "ITAD",
+        "POST",
+        f"{ITAD_BASE}/games/prices/v3",
+        headers,
+        params={"key": api_key, "country": COUNTRY},
+        json_body=[game_id],
     )
     entry = data[0] if data else {}
     low = ((entry.get("historyLow") or {}).get("all")) or {}
@@ -114,14 +126,16 @@ def itad_prices(game_id, api_key, headers):
     for deal in entry.get("deals", []):
         price = deal.get("price") or {}
         regular = deal.get("regular") or {}
-        deals.append({
-            "shop": (deal.get("shop") or {}).get("name", "Unknown shop"),
-            "price": float(price.get("amount", 0)),
-            "regular": float(regular.get("amount", 0)),
-            "cut": deal.get("cut", 0),
-            "currency": price.get("currency", "?"),
-            "url": deal.get("url", ""),
-        })
+        deals.append(
+            {
+                "shop": (deal.get("shop") or {}).get("name", "Unknown shop"),
+                "price": float(price.get("amount", 0)),
+                "regular": float(regular.get("amount", 0)),
+                "cut": deal.get("cut", 0),
+                "currency": price.get("currency", "?"),
+                "url": deal.get("url", ""),
+            }
+        )
     deals.sort(key=lambda d: d["price"])
     return {
         "history_low": low.get("amount"),
@@ -133,6 +147,7 @@ def itad_prices(game_id, api_key, headers):
 # ---------------------------------------------------------------------------
 # Output (the only place that prints)
 # ---------------------------------------------------------------------------
+
 
 def print_deals(deals):
     if not deals:
@@ -199,13 +214,12 @@ def main():
 
     try:
         title = get_title(args.title)
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         print("\nNo title entered. Exiting.")
         return 1
     if not title:
         print(
-            "Please enter a game title, e.g.: "
-            'uv run python scripts/check_apis.py "hollow knight"'
+            'Please enter a game title, e.g.: uv run python scripts/check_apis.py "hollow knight"'
         )
         return 1
 
