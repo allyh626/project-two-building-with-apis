@@ -269,8 +269,8 @@ def find_itad_id(steam_app_id, title):
     """Match a game to IsThereAnyDeal and return its ITAD ID, or None when nothing matches.
 
     Tries the Steam app ID first, then a title search that accepts only an exact,
-    case-insensitive title match. When several results share the title, only a single one of
-    type "game" is accepted; otherwise there's no match, rather than a guess that could show
+    case-insensitive title match on a result of type "game" (not a DLC, soundtrack or bundle).
+    When several games share the title there's no match, rather than a guess that could show
     another game's lowest price. Raises ApiError when ITAD fails.
     """
     if steam_app_id:
@@ -286,10 +286,10 @@ def find_itad_id(steam_app_id, title):
     exact = [
         game
         for game in data
-        if isinstance(game, dict) and str(game.get("title", "")).strip().casefold() == wanted
+        if isinstance(game, dict)
+        and game.get("type") == "game"
+        and str(game.get("title", "")).strip().casefold() == wanted
     ]
-    if len(exact) > 1:
-        exact = [game for game in exact if game.get("type") == "game"]
     return itad_game_id(exact[0]) if len(exact) == 1 else None
 
 

@@ -294,12 +294,11 @@ DOOM_OTHER_GAME = {"id": "doom-1993", "title": "Doom", "type": "game"}
     [
         ([DOOM_DLC, DOOM_GAME], "doom-game"),  # one game among same-title results: take it
         ([DOOM_GAME, DOOM_OTHER_GAME], None),  # two games share the title: don't guess
+        ([DOOM_DLC], None),  # the only exact title is a DLC, not a game
     ],
-    ids=["single-game-wins", "ambiguous-rejected"],
+    ids=["single-game-wins", "ambiguous-rejected", "dlc-only-rejected"],
 )
-def test_several_exact_title_matches_are_only_accepted_when_unambiguous(
-    fake_http, results, expected
-):
+def test_title_matching_accepts_only_a_single_exact_game(fake_http, results, expected):
     fake_http.get(ITAD_SEARCH_URL, json=results)
 
     assert services.find_itad_id("", "Doom") == expected
@@ -336,3 +335,23 @@ def test_an_earlier_itad_low_is_never_replaced_by_cheapsharks(
         Game.LowSource.ITAD,
     )
     assert [level for level, _ in messages_of(response)] == ["success"]
+
+
+def test_a_save_with_no_low_from_either_provider_keeps_the_stored_low(logged_in_client, fake_http):
+    game = make_stale_itad_game()
+    game.historical_low_source = Game.LowSource.CHEAPSHARK
+    game.itad_id = ""
+    game.save()
+    without_low = load_fixture("cheapshark_lookup_portal.json")
+    del without_low["cheapestPriceEver"]
+    fake_http.get(CHEAPSHARK_GAMES_URL, json=without_low)
+    fake_http.get(ITAD_LOOKUP_URL, json=load_fixture("itad_lookup_not_found.json"))
+    fake_http.get(ITAD_SEARCH_URL, json=[])
+
+    save_portal(logged_in_client)
+
+    game.refresh_from_db()
+    assert (game.historical_low, game.historical_low_source) == (
+        Decimal("0.79"),
+        Game.LowSource.CHEAPSHARK,
+    )

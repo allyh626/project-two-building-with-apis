@@ -179,8 +179,9 @@ def record_save(user, details, fetched_at):
 
 def apply_historical_low(game, details):
     """Store the historical low: ITAD's when it gave one, else CheapShark's lowest-ever price.
-    A low ITAD gave earlier is only ever replaced by a new one from ITAD, so ITAD failing,
-    having no low, or having no key configured never swaps it for CheapShark's."""
+    A stored low is never cleared, and a low ITAD gave earlier is only ever replaced by a new
+    one from ITAD, so ITAD failing, having no low, or having no key configured never swaps it
+    for CheapShark's."""
     itad = details["itad"]
     if itad.itad_id:
         game.itad_id = itad.itad_id
@@ -192,7 +193,9 @@ def apply_historical_low(game, details):
     elif details["lowest_ever"]:
         low, source = details["lowest_ever"], Game.LowSource.CHEAPSHARK
     else:
-        low, source = {"price": None, "date": None}, ""
+        # Neither provider gave a low this time: keep whatever is stored.
+        game.save(update_fields=["itad_id"])
+        return
     game.historical_low = low["price"]
     game.historical_low_date = low["date"]
     game.historical_low_source = source
