@@ -158,7 +158,7 @@ def test_wishlist_over_25_games_is_fetched_in_batches_before_anything_is_written
     response = logged_in_client.post(refresh_url)
 
     assert response.status_code == 302
-    assert response["Location"] == reverse("games:my_games")
+    assert response["Location"] == reverse("games:my_games") + "?tab=wishlist"
     assert [len(batch) for batch in batches] == [25, 2]
     assert set(Game.objects.values_list("current_price", flat=True)) == {Decimal("1.99")}
     assert PriceSnapshot.objects.count() == 27
@@ -537,7 +537,10 @@ def test_my_games_fetches_snapshots_in_one_query_however_many_games(
         saved = make_saved_game(user, str(number), f"Game {number}")
         add_snapshot(saved.game, "0.99", minutes_ago=1)
 
-    with django_assert_max_num_queries(8):
+    # The first visit saves the list's query to the session; count a repeat visit, which
+    # doesn't. 8 queries plus the pagination COUNT, however many games.
+    logged_in_client.get(reverse("games:my_games"))
+    with django_assert_max_num_queries(9):
         response = logged_in_client.get(reverse("games:my_games"))
 
     assert page_text(response).count("▼ $1.00") == 5

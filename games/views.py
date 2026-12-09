@@ -2,8 +2,9 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import dateformat, timezone
@@ -11,7 +12,7 @@ from django.utils.html import format_html
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
-from . import services, wishlist
+from . import filtering, services, wishlist
 from .forms import (
     DUPLICATE_COLLECTION_NAME,
     CollectionForm,
@@ -24,44 +25,96 @@ logger = logging.getLogger(__name__)
 
 SAVED_GAMES_UNAFFECTED = "Your saved games are unaffected."
 MAX_QUERY_LENGTH = 100
+PAGE_SIZE = 10
+
+
+# The session remembers each tab's last query string, so returning from a game's detail page
+# (or after a refresh or removal) shows the same search, filters, sort and page.
+REMEMBERED_QUERIES = "my_games_queries"
+# The filters inside the Filters dropdown, counted on its button.
+DROPDOWN_FILTERS = ("priority", "on_sale", "near_low", "status", "min_rating")
 
 
 @login_required
 def my_games(request):
-    tab = request.GET.get("tab")
-    if tab not in SavedGame.State.values:
-        tab = SavedGame.State.WISHLIST
-    mine = SavedGame.objects.filter(user=request.user)
-    counts = mine.aggregate(
+    query = filtering.filter_saved_games(request.user, request.GET)
+    tab, params = query.tab, query.params
+    counts = SavedGame.objects.filter(user=request.user).aggregate(
         wishlist=Count("pk", filter=Q(state=SavedGame.State.WISHLIST)),
         obtained=Count("pk", filter=Q(state=SavedGame.State.OBTAINED)),
     )
-    saved_games = mine.filter(state=tab).select_related("game").prefetch_related("collections")
+    saved_games = query.games.select_related("game").prefetch_related("collections")
     if tab == SavedGame.State.WISHLIST:
         # The change badge compares each game's two latest snapshots: fetch them in one query.
         saved_games = saved_games.prefetch_related("game__snapshots")
-    else:
-        saved_games = saved_games.order_by(
-            F("rating").desc(nulls_last=True), "-date_obtained", "-pk"
-        )
+    # get_page() shows the first page for a page that isn't a number, and the last for one
+    # past the end, so a stale or hand-edited link never fails.
+    page = Paginator(saved_games, PAGE_SIZE).get_page(request.GET.get("page"))
+    remember_query(request, tab, filtering.query_string(params, page=page_param(page)))
     # Each collection's count is of its games on the open tab. Meta.ordering is ignored in
     # aggregate queries, so the order is given again.
-    collections = (
+    collections = list(
         Collection.objects.filter(user=request.user)
         .annotate(game_count=Count("saved_games", filter=Q(saved_games__state=tab)))
         .order_by(*Collection._meta.ordering)
     )
+    for collection in collections:
+        collection.filter_query = filtering.query_string(params, collection=collection.pk)
     context = {
         "tab": tab,
+        "query": query,
         "counts": counts,
-        "saved_games": saved_games,
+        "tab_total": counts[tab],
+        "page": page,
+        "page_links": page_links(page, params),
         "collections": collections,
+        "all_collections_query": filtering.query_string(params, collection=None),
+        "clear_query": filtering.query_string({"tab": tab, "sort": params.get("sort")}),
+        "dropdown_filter_count": sum(key in params for key in DROPDOWN_FILTERS),
+        "priority_choices": SavedGame.Priority.choices,
+        "status_choices": SavedGame.CompletionStatus.choices,
+        "min_rating_choices": filtering.MIN_RATING_CHOICES,
     }
     return render(request, "games/my_games.html", context)
 
 
-def my_games_url(state):
-    return f"{reverse('games:my_games')}?{urlencode({'tab': state})}"
+def page_param(page):
+    """The page number for a query string: left out for page 1."""
+    return page.number if page.number > 1 else None
+
+
+def page_links(page, params):
+    """Links to nearby pages, each keeping the search, filters and sort: (number, query) pairs,
+    with (None, None) where pages are skipped, plus the previous and next pages' queries."""
+    if page.paginator.num_pages < 2:
+        return None
+    numbers = page.paginator.get_elided_page_range(page.number, on_each_side=2, on_ends=1)
+    return {
+        "numbers": [
+            (number, filtering.query_string(params, page=number))
+            if isinstance(number, int)
+            else (None, None)
+            for number in numbers
+        ],
+        "previous": filtering.query_string(params, page=page.previous_page_number())
+        if page.has_previous()
+        else None,
+        "next": filtering.query_string(params, page=page.next_page_number())
+        if page.has_next()
+        else None,
+    }
+
+
+def remember_query(request, tab, query):
+    remembered = request.session.get(REMEMBERED_QUERIES, {})
+    if remembered.get(tab) != query:
+        request.session[REMEMBERED_QUERIES] = {**remembered, tab: query}
+
+
+def my_games_url(request, state):
+    """My games on the given tab, as the user last left it (search, filters, sort, page)."""
+    query = request.session.get(REMEMBERED_QUERIES, {}).get(state) or urlencode({"tab": state})
+    return f"{reverse('games:my_games')}?{query}"
 
 
 @login_required
@@ -76,7 +129,8 @@ def saved_game_detail(request, pk):
             return redirect("games:saved_game_detail", pk=saved.pk)
     else:
         form = form_class(instance=saved)
-    return render(request, "games/saved_game_detail.html", {"saved": saved, "form": form})
+    context = {"saved": saved, "form": form, "back_url": my_games_url(request, saved.state)}
+    return render(request, "games/saved_game_detail.html", context)
 
 
 @login_required
@@ -120,7 +174,7 @@ def saved_game_delete(request, pk):
         title, state = saved.game.title, saved.state
         saved.delete()
         messages.success(request, f"Removed {title} from your list.")
-        return redirect(my_games_url(state))
+        return redirect(my_games_url(request, state))
     return render(request, "games/saved_game_confirm_delete.html", {"saved": saved})
 
 
@@ -206,7 +260,7 @@ def refresh_wishlist(request):
         messages.info(request, "Your wishlist is empty, so there are no prices to refresh.")
     else:
         run_refresh(request, games, single=False)
-    return redirect("games:my_games")
+    return redirect(my_games_url(request, SavedGame.State.WISHLIST))
 
 
 @login_required

@@ -3,8 +3,8 @@
 {% block content %}
 <div class="breadcrumbs text-sm">
   <ul>
-    <li><a href="{% url 'games:my_games' %}">My games</a></li>
-    <li><a href="{% url 'games:my_games' %}?tab={{ saved.state }}">{{ saved.get_state_display }}</a></li>
+    <li><a href="{{ back_url }}">My games</a></li>
+    <li><a href="{{ back_url }}" data-testid="back-to-list">{{ saved.get_state_display }}</a></li>
     <li>{{ saved.game.title }}</li>
   </ul>
 </div>

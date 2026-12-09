@@ -277,10 +277,10 @@ Add one shared filtering function for saved games, used by My games now and by t
 
 ### Acceptance criteria
 
-- [ ] Each filter and sort, alone and combined, returns the expected games and order.
-- [ ] Pagination gives 10 per page with correct counts. An out-of-range page is handled without an error.
-- [ ] Filters survive changing pages and the round trip from My games to a detail page and back.
-- [ ] With all providers faked as down, My games still lists, filters and sorts.
+- [x] Each filter and sort, alone and combined, returns the expected games and order.
+- [x] Pagination gives 10 per page with correct counts. An out-of-range page is handled without an error.
+- [x] Filters survive changing pages and the round trip from My games to a detail page and back.
+- [x] With all providers faked as down, My games still lists, filters and sorts.
 
 ---
 

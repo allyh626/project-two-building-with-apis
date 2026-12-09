@@ -345,7 +345,7 @@ def test_obtained_tab_lists_highest_rated_first_and_unrated_last(logged_in_clien
 
     response = logged_in_client.get(reverse("games:my_games"), {"tab": "obtained"})
 
-    assert [saved.game.title for saved in response.context["saved_games"]] == ["Top", "Low", "None"]
+    assert [saved.game.title for saved in response.context["page"]] == ["Top", "Low", "None"]
 
 
 def test_an_unknown_tab_shows_the_wishlist_and_an_empty_obtained_tab_explains(logged_in_client):

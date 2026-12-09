@@ -28,6 +28,38 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 9: Search, filter, sort and paginate saved games (shared filter function, 10 per page, filters kept across pages and the detail round trip)
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase nine`
+2. yes go ahead with those three *(approved 3 TDD behaviors: wishlist filters alone and combined, including the exact 10% near-low boundary; the default sort orders and their tie-breaks; My games paging 10 at a time with page links that keep the filters)*
+3. yes make it pass *(behavior 1 RED approved)*
+4. yes move on to test two
+5. yes make it pass *(behavior 2 RED approved, after the creation-order repair described below)*
+6. yes *(go on to behavior 3)*
+7. yes make it pass *(behavior 3 RED approved)*
+8. yes go ahead with the rest of phase nine
+
+### Summary
+- **Outcome:**
+  - New `games/filtering.py` with `filter_saved_games(user, params)`, shared by My games now and the API in Phase 10. It returns the sorted, filtered queryset plus the cleaned values (`tab`, `q`, `collection`, `priority`, `on_sale`, `near_low`, `status`, `min_rating`, `sort`). Values that aren't valid choices are ignored rather than causing errors.
+    - Wishlist: search title and notes; filter by collection, priority, on sale now and near all-time low; sort by priority (default, newest first on ties), price, discount, title or date added.
+    - Obtained: search; filter by collection, completion status and minimum rating; sort by rating (default, unrated last), title or date obtained.
+  - My games has one GET form with the search box, a Filters dropdown (native `<details>`, with a count badge), the sort select and Apply. The collection buttons now filter the list (with "All"), and a ✎ link beside each opens rename/delete. The page has 10 per page, « numbers » links (collapsed with "…" when there are many), "Showing X–Y of Z", Clear filters, and a "No games match these filters." empty state.
+  - The session remembers each tab's last query string. The detail page's breadcrumbs, Refresh prices and Remove return to the same search, filters, sort and page.
+  - 10 new test functions (13 cases) in `games/tests/test_filtering.py`, including My games working with every provider faked as down and no HTTP calls made; 299 pass. Ruff passes, the CSS was rebuilt, the plan's Phase 9 boxes are ticked, and CLAUDE.md records the filtering and remembered-query rules.
+- **Deviations:**
+  - All three proposed TDD behaviors and every RED test were approved as proposed.
+  - Collection buttons changed from opening the rename page (Phase 8) to filtering; renaming moved to the ✎ link.
+  - Refresh prices now redirects to `/my-games/?tab=wishlist` (plus any remembered filters) rather than `/my-games/`.
+  - Tab links start each tab fresh; the top nav's My games link also resets. Only the breadcrumbs and redirects restore a remembered list.
+- **Sideways:**
+  - **Behavior 2 passed before any code.** The obtained games had been created in exactly the expected order, and the model's default ordering (newest added first) reproduced it. The creation order was shuffled and the test then failed properly. The assertions were unchanged.
+  - **The near-low boundary.** SQLite stores decimals as floats, so multiplying the low by 1.10 could land a hair off the boundary. Prices are compared in whole cents as `price × 10 ≤ low × 11`. An integer-division version (`× 11 / 10`) was caught and replaced before the test run.
+  - **Four existing tests repaired**, with no change to what they check: the context key `saved_games` became `page`; the refresh redirect now has `?tab=wishlist`; the query-count test allows the paginator's COUNT and does a warm-up visit, because only the first visit writes the remembered query to the session; and the "lowest ever unavailable" test checks for badge markup, since the Filters dropdown now contains the words "Near all-time low".
+  - **Code review (high) found a 500 error:** `"²".isdigit()` is `True`, so `?collection=²` or `?priority=²` (or a 5,000-digit priority) reached `int()` or the database. A `clean_id()` helper now accepts only short ASCII digit strings, with a parametrized regression test.
+  - **Manual check.** The dev server was driven with a throwaway user `p9_manual` and 23 placeholder games (paging, out-of-range page, sorts, filters, search, `?collection=²`, empty state, the detail-page back link). The user and the placeholder games were deleted afterwards. One render-to-console attempt failed on the Windows cp1252 console encoding and was rerun writing to a file.
+
 ## 2026-12-09 — Phase 8: Collections (create, rename, delete with confirmation, per-user unique names, detail-form checkboxes, collection row and card chips)
 
 ### Prompts

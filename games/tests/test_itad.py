@@ -281,7 +281,9 @@ def test_pages_say_lowest_ever_unavailable_without_a_low(logged_in_client):
     for url in (reverse("games:my_games"), reverse("games:saved_game_detail", args=[saved.pk])):
         html = logged_in_client.get(url).content.decode()
         assert "Lowest ever: unavailable" in html
-        assert "all-time low" not in html.lower()
+        # No badge (the Filters dropdown's "Near all-time low" option is not a badge).
+        assert "🔥 All-time low" not in html
+        assert '<span class="badge badge-accent' not in html
 
 
 DOOM_GAME = {"id": "doom-game", "title": "DOOM", "type": "game"}

@@ -2,35 +2,82 @@
 {% block title %}My games{% endblock %}
 {% block content %}
 <h1 class="text-2xl font-bold">My games</h1>
+{% url 'games:my_games' as my_games_url %}
 <div class="flex flex-wrap items-center justify-between gap-3">
-  {% url 'games:my_games' as my_games_url %}
   <div role="tablist" class="tabs tabs-box">
     <a role="tab" class="tab{% if tab == 'wishlist' %} tab-active{% endif %}" href="{{ my_games_url }}?tab=wishlist"{% if tab == 'wishlist' %} aria-selected="true"{% endif %}>Wishlist ({{ counts.wishlist }})</a>
     <a role="tab" class="tab{% if tab == 'obtained' %} tab-active{% endif %}" href="{{ my_games_url }}?tab=obtained"{% if tab == 'obtained' %} aria-selected="true"{% endif %}>Obtained ({{ counts.obtained }})</a>
   </div>
-  <div class="flex items-center gap-3">
-    {% if tab == "wishlist" and saved_games %}
-      <form method="post" action="{% url 'games:refresh_wishlist' %}">
-        {% csrf_token %}
-        <button type="submit" class="btn btn-primary btn-sm">↻ Refresh prices</button>
-      </form>
-    {% endif %}
-  </div>
+  {% if tab == "wishlist" and counts.wishlist %}
+    <form method="post" action="{% url 'games:refresh_wishlist' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary btn-sm">↻ Refresh prices</button>
+    </form>
+  {% endif %}
 </div>
+
+<form method="get" action="{{ my_games_url }}" class="flex flex-wrap items-center gap-2" data-testid="filter-form">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  {% if query.params.collection %}<input type="hidden" name="collection" value="{{ query.params.collection }}">{% endif %}
+  <label class="input input-sm flex-1 min-w-48 max-w-sm">
+    <span class="opacity-50" aria-hidden="true">⌕</span>
+    <input type="search" name="q" value="{{ query.params.q|default:'' }}" maxlength="100" placeholder="Search my {% if tab == 'wishlist' %}wishlist{% else %}obtained games{% endif %} (title, notes)" aria-label="Search title and notes">
+  </label>
+  <details class="dropdown">
+    <summary class="btn btn-sm">Filters{% if dropdown_filter_count %} <span class="badge badge-primary badge-sm">{{ dropdown_filter_count }}</span>{% endif %}</summary>
+    <div class="dropdown-content card bg-base-100 shadow-lg z-30 w-64">
+      <div class="card-body p-4 gap-3">
+        {% if tab == "wishlist" %}
+          <label class="flex flex-col gap-1 text-sm">Priority
+            <select name="priority" class="select select-sm w-full">
+              <option value="">Any priority</option>
+              {% for value, label in priority_choices %}<option value="{{ value }}"{% if value == query.params.priority %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="label text-sm"><input type="checkbox" name="on_sale" value="1" class="checkbox checkbox-sm"{% if query.params.on_sale %} checked{% endif %}> On sale now</label>
+          <label class="label text-sm"><input type="checkbox" name="near_low" value="1" class="checkbox checkbox-sm"{% if query.params.near_low %} checked{% endif %}> Near all-time low</label>
+        {% else %}
+          <label class="flex flex-col gap-1 text-sm">Completion status
+            <select name="status" class="select select-sm w-full">
+              <option value="">Any status</option>
+              {% for value, label in status_choices %}<option value="{{ value }}"{% if value == query.params.status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+          </label>
+          <label class="flex flex-col gap-1 text-sm">Minimum rating
+            <select name="min_rating" class="select select-sm w-full">
+              <option value="">Any rating</option>
+              {% for value in min_rating_choices %}<option value="{{ value }}"{% if value == query.params.min_rating %} selected{% endif %}>★ {{ value }}+</option>{% endfor %}
+            </select>
+          </label>
+        {% endif %}
+        <button type="submit" class="btn btn-primary btn-sm">Apply filters</button>
+      </div>
+    </div>
+  </details>
+  <select name="sort" class="select select-sm w-auto" aria-label="Sort">
+    {% for value, label in query.sort_choices %}<option value="{{ value }}"{% if value == query.sort %} selected{% endif %}>Sort: {{ label }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn-sm">Apply</button>
+  {% if query.is_filtered %}<a class="btn btn-ghost btn-sm" href="{{ my_games_url }}?{{ clear_query }}">Clear filters</a>{% endif %}
+</form>
 
 <div class="flex flex-wrap items-center gap-2" data-testid="collections">
   <span class="text-sm opacity-70">Collections:</span>
+  <a class="btn btn-sm rounded-full {% if query.params.collection %}btn-outline{% else %}btn-neutral{% endif %}" href="{{ my_games_url }}?{{ all_collections_query }}"{% if not query.params.collection %} aria-current="true"{% endif %}>All</a>
   {% for collection in collections %}
-    <a class="btn btn-sm btn-outline rounded-full whitespace-nowrap" href="{% url 'games:collection_edit' collection.pk %}?next={{ request.get_full_path|urlencode }}" title="Rename or delete {{ collection.name }}">{{ collection.name }} · {{ collection.game_count }}</a>
-  {% empty %}
-    <span class="text-sm opacity-60">none yet</span>
+    {% with active=collection.pk|stringformat:"d" current=query.params.collection|stringformat:"d" %}
+    <span class="join">
+      <a class="join-item btn btn-sm rounded-l-full whitespace-nowrap {% if active == current %}btn-neutral{% else %}btn-outline{% endif %}" href="{{ my_games_url }}?{{ collection.filter_query }}"{% if active == current %} aria-current="true"{% endif %}>{{ collection.name }} · {{ collection.game_count }}</a>
+      <a class="join-item btn btn-sm btn-outline rounded-r-full px-2" href="{% url 'games:collection_edit' collection.pk %}?next={{ request.get_full_path|urlencode }}" title="Rename or delete {{ collection.name }}" aria-label="Rename or delete {{ collection.name }}">✎</a>
+    </span>
+    {% endwith %}
   {% endfor %}
   <a class="btn btn-sm btn-ghost rounded-full" href="{% url 'games:collection_create' %}?next={{ request.get_full_path|urlencode }}">＋ New collection</a>
 </div>
 
-{% if saved_games %}
+{% if page.object_list %}
   <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-    {% for saved in saved_games %}
+    {% for saved in page.object_list %}
       {% url 'games:saved_game_detail' saved.pk as detail_url %}
       <div class="card bg-base-100 shadow-sm overflow-hidden" data-testid="saved-game-card">
         {% if saved.is_obtained %}
@@ -87,10 +134,32 @@
       </div>
     {% endfor %}
   </div>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <span class="text-sm opacity-70" data-testid="showing">Showing {{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</span>
+    {% if page_links %}
+      <nav class="join" aria-label="Pages">
+        {% if page_links.previous %}<a class="join-item btn btn-sm" data-testid="page-link" href="?{{ page_links.previous }}" aria-label="Previous page">«</a>{% else %}<span class="join-item btn btn-sm btn-disabled" aria-hidden="true">«</span>{% endif %}
+        {% for number, link in page_links.numbers %}
+          {% if number is None %}
+            <span class="join-item btn btn-sm btn-disabled">…</span>
+          {% elif number == page.number %}
+            <span class="join-item btn btn-sm btn-active" aria-current="page">{{ number }}</span>
+          {% else %}
+            <a class="join-item btn btn-sm" data-testid="page-link" href="?{{ link }}">{{ number }}</a>
+          {% endif %}
+        {% endfor %}
+        {% if page_links.next %}<a class="join-item btn btn-sm" data-testid="page-link" href="?{{ page_links.next }}" aria-label="Next page">»</a>{% else %}<span class="join-item btn btn-sm btn-disabled" aria-hidden="true">»</span>{% endif %}
+      </nav>
+    {% endif %}
+  </div>
 {% else %}
   <div class="card bg-base-100 shadow-sm">
     <div class="card-body items-center text-center">
-      {% if tab == "obtained" %}
+      {% if tab_total %}
+        <h2 class="card-title">No games match these filters.</h2>
+        <p class="text-sm">Try a shorter search or fewer filters.</p>
+        <a class="btn btn-link btn-sm" href="{{ my_games_url }}?{{ clear_query }}">Clear filters</a>
+      {% elif tab == "obtained" %}
         <h2 class="card-title">No obtained games yet.</h2>
         <p class="text-sm">Open a game on your <a class="link" href="{{ my_games_url }}?tab=wishlist">wishlist</a> and choose Mark obtained once you have it.</p>
       {% else %}

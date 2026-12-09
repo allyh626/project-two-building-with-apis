@@ -39,6 +39,8 @@ A Django web app where signed-in users keep a PC game wishlist, track prices acr
 - Ratings are 0.5–5.0 in half steps, checked by `validate_rating` in `games/models.py` (reuse it in the serializer).
 - A game can be refreshed at most once every 15 minutes. A new `PriceSnapshot` is saved only when the cheapest price changes (plus one when the game is first saved).
 - ITAD matching: Steam app ID lookup first, then a title search that accepts only an exact, case-insensitive title on a result of type `game`, and only when exactly one game has that title. No match leaves `itad_id` blank for a later retry.
+- Saved-game search, filters and sorts live in `filter_saved_games()` in `games/filtering.py` (reuse it in the API). Invalid query-string values are ignored, never errors. Near all-time low compares prices in whole cents (`price × 10 ≤ low × 11`), because SQLite stores decimals as floats. Every sort ends in `-pk` so pages are stable.
+- My games remembers each tab's last query string in the session (`my_games_url(request, state)`); the detail breadcrumbs and the refresh and remove redirects use it to return to the same filters and page.
 - Historical low: use ITAD's low when it gives one, otherwise CheapShark's lowest-ever price, and always store the source. A stored ITAD low is replaced only by a newer ITAD low, and a stored low is never cleared.
 
 ## References
