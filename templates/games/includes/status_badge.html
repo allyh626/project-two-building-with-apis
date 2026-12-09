@@ -1,0 +1,1 @@
+{% with status=saved.completion_status %}{% if status %}<span class="badge badge-sm {% if status == 'in_progress' %}badge-info{% elif status == 'completed' %}badge-success{% elif status == 'abandoned' %}badge-error badge-outline{% elif status == 'endless' %}badge-secondary{% else %}badge-ghost{% endif %}">{{ saved.get_completion_status_display }}</span>{% endif %}{% endwith %}

@@ -181,8 +181,9 @@ def test_results_already_saved_link_to_the_saved_game_instead_of_save(
         current_deal_id="deal",
         price_updated_at=timezone.now(),
     )
-    priority = SavedGame.Priority.MEDIUM if state == SavedGame.State.WISHLIST else None
-    saved = SavedGame.objects.create(user=user, game=portal, state=state, priority=priority)
+    saved = SavedGame.objects.create(user=user, game=portal)
+    if state == SavedGame.State.OBTAINED:
+        saved.mark_obtained()
 
     html = logged_in_client.get(reverse("games:browse"), {"q": "portal"}).content.decode()
 

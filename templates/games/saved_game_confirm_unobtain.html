@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Move {{ saved.game.title }} back to your wishlist{% endblock %}
+{% block content %}
+<div class="breadcrumbs text-sm">
+  <ul>
+    <li><a href="{% url 'games:my_games' %}?tab=obtained">My games</a></li>
+    <li><a href="{% url 'games:saved_game_detail' saved.pk %}">{{ saved.game.title }}</a></li>
+    <li>Move back to wishlist</li>
+  </ul>
+</div>
+
+<div class="card bg-base-100 shadow-sm max-w-xl">
+  <div class="card-body gap-3">
+    <h1 class="card-title text-2xl">Move {{ saved.game.title }} back to your wishlist?</h1>
+    <div role="alert" class="alert alert-warning alert-soft">
+      <span>Its rating and completion status will be cleared.</span>
+    </div>
+    <p class="text-sm opacity-70">Your notes are kept, and the game goes back on your wishlist with Medium priority.</p>
+    <form method="post" action="{% url 'games:unobtain_saved_game' saved.pk %}" class="card-actions justify-end">
+      {% csrf_token %}
+      <a class="btn btn-ghost" href="{% url 'games:saved_game_detail' saved.pk %}">Cancel</a>
+      <button type="submit" class="btn btn-warning">Move back to wishlist</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -66,7 +66,7 @@ def test_removing_needs_the_confirmation_page_and_keeps_the_game_and_its_history
     response = logged_in_client.post(url)
 
     assert response.status_code == 302
-    assert response["Location"] == reverse("games:my_games")
+    assert response["Location"] == reverse("games:my_games") + "?tab=wishlist"
     assert messages_of(response) == ["Removed Hades from your list."]
     assert not SavedGame.objects.filter(pk=saved.pk).exists()
     assert Game.objects.filter(pk=game.pk).exists()
@@ -231,14 +231,19 @@ def test_a_price_above_retail_is_not_called_full_price(logged_in_client):
 
 def test_an_obtained_game_cannot_be_given_a_priority(logged_in_client):
     saved = saved_game_for()
-    SavedGame.objects.filter(pk=saved.pk).update(state=SavedGame.State.OBTAINED, priority=None)
+    saved.mark_obtained()
     url = reverse("games:saved_game_detail", args=[saved.pk])
 
     page = logged_in_client.get(url).content.decode()
-    response = logged_in_client.post(url, {"priority": "3", "notes": "changed"})
+    response = logged_in_client.post(
+        url, {"priority": "3", "completion_status": "in_progress", "notes": "changed"}
+    )
 
-    assert "Your details" not in page
+    assert 'name="priority"' not in page
     assert response.status_code == 302
     saved.refresh_from_db()
-    assert (saved.priority, saved.notes) == (None, "")
-    assert messages_of(response) == ["Details for obtained games can't be edited yet."]
+    assert (saved.priority, saved.completion_status, saved.notes) == (
+        None,
+        SavedGame.CompletionStatus.IN_PROGRESS,
+        "changed",
+    )

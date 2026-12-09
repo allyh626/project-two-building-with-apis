@@ -226,11 +226,11 @@ Notes and collections are kept in both directions. Model validation and a databa
 
 ### Acceptance criteria
 
-- [ ] Each transition sets and clears exactly the fields listed in the PRD, and keeps notes and collections.
-- [ ] The check constraint rejects an invalid combination written directly to the database (for example, an obtained game with a priority).
-- [ ] A rating of 3.5 is accepted. 3.3, 0 and 5.5 are rejected.
-- [ ] Moving a game back to the wishlist requires the confirmation page.
-- [ ] Each tab lists only games in its state.
+- [x] Each transition sets and clears exactly the fields listed in the PRD, and keeps notes and collections.
+- [x] The check constraint rejects an invalid combination written directly to the database (for example, an obtained game with a priority).
+- [x] A rating of 3.5 is accepted. 3.3, 0 and 5.5 are rejected.
+- [x] Moving a game back to the wishlist requires the confirmation page.
+- [x] Each tab lists only games in its state.
 
 ---
 

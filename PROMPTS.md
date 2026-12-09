@@ -28,6 +28,44 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 7: Obtained games (mark obtained / move back, state check constraint, half-star ratings, Wishlist and Obtained tabs)
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase seven`
+2. yes, approved *(approved 3 TDD behaviors: the two transitions set and clear exactly the PRD's fields and keep notes; a database check constraint rejects fields that don't belong to the state; ratings 0.5–5.0 in half steps are accepted and 3.3, 0 and 5.5 rejected)*
+3. yes, approved *(behavior 1 RED approved: a cleared status is stored as `""`, and each transition saves itself)*
+4. yes, go on to behaviour 2
+5. yes, approved *(behavior 2 RED approved, including the two readings beyond the PRD's wording: a wishlist game must have a priority, and an obtained game must have a status)*
+6. yes, go on to behaviour 3
+7. yes that looks right *(behavior 3 RED approved: one shared message, "Rating must be from 0.5 to 5.0 in steps of 0.5.")*
+8. yes, finish the rest of phase seven
+
+### Summary
+- **Outcome:**
+  - `SavedGame` gained `rating` (0.5–5.0 in half steps, checked by `validate_rating`), `completion_status` (Not started / In progress / Completed / Abandoned / Endless, `""` on wishlist games) and `date_obtained`, all in one migration, `0003_saved_game_obtained_state`.
+  - `mark_obtained()` and `mark_wishlist()` set and clear exactly the PRD's fields and keep notes. Each returns `False` and changes nothing when the game is already in that state, so a double-submitted form can't wipe a rating.
+  - The state rules are enforced three ways: the `saved_game_fields_match_state` check constraint, `SavedGame.clean()` (errors name the field), and the forms.
+  - New views:
+    - `POST /my-games/<pk>/obtain/` (no confirmation, since nothing is lost)
+    - `/my-games/<pk>/unobtain/`: GET shows a confirmation page warning that the rating and status will be cleared; POST moves the game back with Medium priority
+  - The detail page switches by state:
+    - Wishlist games show Buy and "✓ Mark obtained".
+    - Obtained games show the status badge, stars, the obtained date and "↩ Move back to wishlist", and the "Your details" form has a rating select and a status select.
+    - The breadcrumb links back to the right tab.
+  - My games has Wishlist (n) and Obtained (n) tabs in the query string. Obtained cards show stars, a status badge, a notes preview and the obtained date. Obtained games are listed highest rated first, unrated last (full sorting is Phase 9). Refresh prices appears only on the Wishlist tab. Removing a game returns to its tab.
+  - 259 tests pass (was 217 at the start of the phase). Ruff check and format pass, `manage.py check` is clean, and the CSS was rebuilt. The five new or changed pages were rendered and their HTML tag balance checked. Phase 7 boxes are ticked in the plan, and CLAUDE.md's data rules were updated.
+- **Deviations:**
+  - All three TDD behaviors and their REDs were accepted as proposed, with no changes to the assertions.
+  - Collections arrive in Phase 8, so "keeps collections" is only checked for notes so far.
+  - The check constraint only requires an obtained game's status to be non-empty. Checking that it is one of the five choices is left to model validation. This was offered as an optional tightening and not taken up.
+  - Refreshing one obtained game's price is still allowed by the view, but the button only shows on wishlist games (kept as Phase 6 left it).
+- **Sideways:**
+  - The first edit to `SavedGame` left the old field block in place, duplicating `user`, `game`, `state` and `notes`. This was caught by reading the file back, before anything ran.
+  - Adding the constraint broke three older tests that built "obtained" rows by hand (state flipped, no status or date). Their setup now calls `mark_obtained()`; what they assert is unchanged.
+  - The TDD cycles made three migrations (`0003`–`0005`). They were never applied to the dev database, so they were deleted and regenerated as one.
+  - The tag-balance render check crashed while printing "★" to the Windows cp1252 console. The pages themselves were fine, and the scratch test was deleted.
+  - The high code review gave 1 finding, which was fixed: on a database with rows that broke the new rules (possible before Phase 7, for example through the admin), `migrate` would fail with `CHECK constraint failed`. The migration now fixes such rows before adding the constraint. A migration test reproduces the failure without the fix and passes with it.
+
 ## 2026-12-09 — Phase 6: Refresh prices (batched CheapShark lookup, 15-minute limit, snapshot on change), change badges and price-history table
 
 ### Prompts

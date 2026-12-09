@@ -17,6 +17,14 @@ class PriceSnapshotAdmin(admin.ModelAdmin):
 
 @admin.register(SavedGame)
 class SavedGameAdmin(admin.ModelAdmin):
-    list_display = ["game", "user", "state", "priority", "date_added"]
-    list_filter = ["state", "priority"]
+    list_display = [
+        "game",
+        "user",
+        "state",
+        "priority",
+        "rating",
+        "completion_status",
+        "date_added",
+    ]
+    list_filter = ["state", "priority", "completion_status"]
     list_select_related = ["game", "user"]

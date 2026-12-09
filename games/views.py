@@ -3,6 +3,7 @@ import logging
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
+from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import dateformat, timezone
@@ -11,7 +12,7 @@ from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
 from . import services, wishlist
-from .forms import WishlistDetailsForm
+from .forms import ObtainedDetailsForm, WishlistDetailsForm
 from .models import Game, SavedGame
 
 logger = logging.getLogger(__name__)
@@ -22,32 +23,75 @@ MAX_QUERY_LENGTH = 100
 
 @login_required
 def my_games(request):
-    wishlist_games = SavedGame.objects.filter(
-        user=request.user, state=SavedGame.State.WISHLIST
-    ).select_related("game")
-    # The change badge compares each game's two latest snapshots: fetch them all in one query.
-    wishlist_games = wishlist_games.prefetch_related("game__snapshots")
-    return render(request, "games/my_games.html", {"saved_games": wishlist_games})
+    tab = request.GET.get("tab")
+    if tab not in SavedGame.State.values:
+        tab = SavedGame.State.WISHLIST
+    mine = SavedGame.objects.filter(user=request.user)
+    counts = mine.aggregate(
+        wishlist=Count("pk", filter=Q(state=SavedGame.State.WISHLIST)),
+        obtained=Count("pk", filter=Q(state=SavedGame.State.OBTAINED)),
+    )
+    saved_games = mine.filter(state=tab).select_related("game")
+    if tab == SavedGame.State.WISHLIST:
+        # The change badge compares each game's two latest snapshots: fetch them in one query.
+        saved_games = saved_games.prefetch_related("game__snapshots")
+    else:
+        saved_games = saved_games.order_by(
+            F("rating").desc(nulls_last=True), "-date_obtained", "-pk"
+        )
+    context = {"tab": tab, "counts": counts, "saved_games": saved_games}
+    return render(request, "games/my_games.html", context)
+
+
+def my_games_url(state):
+    return f"{reverse('games:my_games')}?{urlencode({'tab': state})}"
 
 
 @login_required
 def saved_game_detail(request, pk):
     saved = get_object_or_404(SavedGame.objects.select_related("game"), pk=pk, user=request.user)
-    if saved.state != SavedGame.State.WISHLIST:
-        # Priority belongs only to wishlist games. Obtained games get their own form in Phase 7.
-        if request.method == "POST":
-            messages.error(request, "Details for obtained games can't be edited yet.")
-            return redirect("games:saved_game_detail", pk=saved.pk)
-        return render(request, "games/saved_game_detail.html", {"saved": saved, "form": None})
+    form_class = ObtainedDetailsForm if saved.is_obtained else WishlistDetailsForm
     if request.method == "POST":
-        form = WishlistDetailsForm(request.POST, instance=saved)
+        form = form_class(request.POST, instance=saved)
         if form.is_valid():
             form.save()
             messages.success(request, f"Saved your changes to {saved.game.title}.")
             return redirect("games:saved_game_detail", pk=saved.pk)
     else:
-        form = WishlistDetailsForm(instance=saved)
+        form = form_class(instance=saved)
     return render(request, "games/saved_game_detail.html", {"saved": saved, "form": form})
+
+
+@login_required
+@require_POST
+def obtain_saved_game(request, pk):
+    """Move a wishlist game to Obtained. Nothing is lost, so no confirmation is needed."""
+    saved = get_object_or_404(SavedGame.objects.select_related("game"), pk=pk, user=request.user)
+    if saved.mark_obtained():
+        messages.success(
+            request,
+            f"Marked {saved.game.title} as obtained. Add a rating and status below any time.",
+        )
+    else:
+        messages.info(request, f"{saved.game.title} is already obtained.")
+    return redirect("games:saved_game_detail", pk=saved.pk)
+
+
+@login_required
+def unobtain_saved_game(request, pk):
+    """GET asks for confirmation, because the rating and status are cleared. POST moves the
+    game back to the wishlist."""
+    saved = get_object_or_404(SavedGame.objects.select_related("game"), pk=pk, user=request.user)
+    if not saved.is_obtained:
+        messages.info(request, f"{saved.game.title} is already on your wishlist.")
+        return redirect("games:saved_game_detail", pk=saved.pk)
+    if request.method == "POST":
+        saved.mark_wishlist()
+        messages.success(
+            request, f"Moved {saved.game.title} back to your wishlist with Medium priority."
+        )
+        return redirect("games:saved_game_detail", pk=saved.pk)
+    return render(request, "games/saved_game_confirm_unobtain.html", {"saved": saved})
 
 
 @login_required
@@ -56,10 +100,10 @@ def saved_game_delete(request, pk):
     price history are kept."""
     saved = get_object_or_404(SavedGame.objects.select_related("game"), pk=pk, user=request.user)
     if request.method == "POST":
-        title = saved.game.title
+        title, state = saved.game.title, saved.state
         saved.delete()
         messages.success(request, f"Removed {title} from your list.")
-        return redirect("games:my_games")
+        return redirect(my_games_url(state))
     return render(request, "games/saved_game_confirm_delete.html", {"saved": saved})
 
 

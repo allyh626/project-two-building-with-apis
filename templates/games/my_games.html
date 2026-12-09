@@ -1,11 +1,15 @@
 {% extends "base.html" %}
 {% block title %}My games{% endblock %}
 {% block content %}
+<h1 class="text-2xl font-bold">My games</h1>
 <div class="flex flex-wrap items-center justify-between gap-3">
-  <h1 class="text-2xl font-bold">My games</h1>
+  {% url 'games:my_games' as my_games_url %}
+  <div role="tablist" class="tabs tabs-box">
+    <a role="tab" class="tab{% if tab == 'wishlist' %} tab-active{% endif %}" href="{{ my_games_url }}?tab=wishlist"{% if tab == 'wishlist' %} aria-selected="true"{% endif %}>Wishlist ({{ counts.wishlist }})</a>
+    <a role="tab" class="tab{% if tab == 'obtained' %} tab-active{% endif %}" href="{{ my_games_url }}?tab=obtained"{% if tab == 'obtained' %} aria-selected="true"{% endif %}>Obtained ({{ counts.obtained }})</a>
+  </div>
   <div class="flex items-center gap-3">
-    <span class="text-sm opacity-70">Wishlist ({{ saved_games|length }})</span>
-    {% if saved_games %}
+    {% if tab == "wishlist" and saved_games %}
       <form method="post" action="{% url 'games:refresh_wishlist' %}">
         {% csrf_token %}
         <button type="submit" class="btn btn-primary btn-sm">↻ Refresh prices</button>
@@ -19,6 +23,25 @@
     {% for saved in saved_games %}
       {% url 'games:saved_game_detail' saved.pk as detail_url %}
       <div class="card bg-base-100 shadow-sm overflow-hidden" data-testid="saved-game-card">
+        {% if saved.is_obtained %}
+        <figure class="bg-base-300 h-28">
+          <a href="{{ detail_url }}" class="w-full h-28 flex items-center justify-center" tabindex="-1" aria-hidden="true">
+            {% if saved.game.thumbnail %}
+              <img src="{{ saved.game.thumbnail }}" alt="" class="w-full h-28 object-cover" loading="lazy">
+            {% else %}
+              <span class="text-3xl">🎮</span>
+            {% endif %}
+          </a>
+        </figure>
+        <div class="card-body p-4 gap-2">
+          <h2 class="card-title text-base leading-tight">
+            <a class="link link-hover" href="{{ detail_url }}">{{ saved.game.title }}</a>
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">{% include "games/includes/stars.html" %} {% include "games/includes/status_badge.html" %}</div>
+          <p class="text-sm opacity-70 line-clamp-2 whitespace-pre-line">{% if saved.notes %}{{ saved.notes }}{% else %}<span class="italic">No notes</span>{% endif %}</p>
+          <div class="text-xs opacity-60 mt-auto">Obtained {{ saved.date_obtained|date:"M j, Y" }}</div>
+        </div>
+        {% else %}
         <figure class="bg-base-300 h-28 relative">
           <a href="{{ detail_url }}" class="w-full h-28 flex items-center justify-center" tabindex="-1" aria-hidden="true">
             {% if saved.game.thumbnail %}
@@ -48,14 +71,20 @@
             </div>
           {% endif %}
         </div>
+        {% endif %}
       </div>
     {% endfor %}
   </div>
 {% else %}
   <div class="card bg-base-100 shadow-sm">
     <div class="card-body items-center text-center">
-      <h2 class="card-title">Your wishlist is empty.</h2>
-      <p class="text-sm">Find a game to track on <a class="link" href="{% url 'games:browse' %}">Browse games</a>.</p>
+      {% if tab == "obtained" %}
+        <h2 class="card-title">No obtained games yet.</h2>
+        <p class="text-sm">Open a game on your <a class="link" href="{{ my_games_url }}?tab=wishlist">wishlist</a> and choose Mark obtained once you have it.</p>
+      {% else %}
+        <h2 class="card-title">Your wishlist is empty.</h2>
+        <p class="text-sm">Find a game to track on <a class="link" href="{% url 'games:browse' %}">Browse games</a>.</p>
+      {% endif %}
     </div>
   </div>
 {% endif %}

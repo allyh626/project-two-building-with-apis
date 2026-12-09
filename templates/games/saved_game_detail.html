@@ -4,6 +4,7 @@
 <div class="breadcrumbs text-sm">
   <ul>
     <li><a href="{% url 'games:my_games' %}">My games</a></li>
+    <li><a href="{% url 'games:my_games' %}?tab={{ saved.state }}">{{ saved.get_state_display }}</a></li>
     <li>{{ saved.game.title }}</li>
   </ul>
 </div>
@@ -21,16 +22,34 @@
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 class="text-3xl font-bold">{{ saved.game.title }}</h1>
-          <div class="flex flex-wrap gap-1 mt-2">
+          <div class="flex flex-wrap items-center gap-1 mt-2">
             <span class="badge badge-sm">{{ saved.get_state_display }}</span>
-            {% include "games/includes/priority_badge.html" with suffix=" priority" %}
-            {% include "games/includes/low_badge.html" with game=saved.game %}
+            {% if saved.is_obtained %}
+              {% include "games/includes/status_badge.html" %}
+              {% include "games/includes/stars.html" with size="sm" %}
+            {% else %}
+              {% include "games/includes/priority_badge.html" with suffix=" priority" %}
+              {% include "games/includes/low_badge.html" with game=saved.game %}
+            {% endif %}
           </div>
         </div>
-        {% if saved.game.buy_url %}
-          <a class="btn btn-primary" href="{{ saved.game.buy_url }}" target="_blank" rel="noopener noreferrer">Buy at {{ saved.game.store_name }} ↗</a>
-        {% endif %}
+        <div class="flex flex-wrap gap-2">
+          {% if saved.is_obtained %}
+            <a class="btn" href="{% url 'games:unobtain_saved_game' saved.pk %}">↩ Move back to wishlist</a>
+          {% else %}
+            {% if saved.game.buy_url %}
+              <a class="btn btn-primary" href="{{ saved.game.buy_url }}" target="_blank" rel="noopener noreferrer">Buy at {{ saved.game.store_name }} ↗</a>
+            {% endif %}
+            <form method="post" action="{% url 'games:obtain_saved_game' saved.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-success">✓ Mark obtained</button>
+            </form>
+          {% endif %}
+        </div>
       </div>
+      {% if saved.is_obtained %}
+      <p class="text-sm opacity-70">Obtained {{ saved.date_obtained|date:"M j, Y" }}</p>
+      {% else %}
       <div class="stats stats-vertical md:stats-horizontal bg-base-200 w-full">
         <div class="stat">
           <div class="stat-title">Current ({{ saved.game.store_name }})</div>
@@ -55,6 +74,7 @@
           {% endwith %}
         </div>
       </div>
+      {% endif %}
       <p class="text-xs opacity-60">Added {{ saved.date_added|date:"M j, Y" }}</p>
     </div>
   </div>
@@ -95,7 +115,6 @@
 </div>
 {% endwith %}
 
-{% if form %}
 <form method="post" action="{% url 'games:saved_game_detail' saved.pk %}" class="card bg-base-100 shadow-sm max-w-xl">
   {% csrf_token %}
   <div class="card-body gap-3">
@@ -105,6 +124,28 @@
         {% for error in form.non_field_errors %}<span>{{ error }}</span>{% endfor %}
       </div>
     {% endif %}
+    {% if saved.is_obtained %}
+    <div class="grid sm:grid-cols-2 gap-3">
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend"><label for="{{ form.rating.id_for_label }}">Rating (optional)</label></legend>
+        <select class="select select-sm w-full{% if form.rating.errors %} select-error{% endif %}" name="{{ form.rating.html_name }}" id="{{ form.rating.id_for_label }}">
+          {% for value, label in form.fields.rating.choices %}
+            <option value="{{ value }}"{% if form.rating.value|stringformat:"s" == value or not form.rating.value and not value %} selected{% endif %}>{% if value %}★ {% endif %}{{ label }}</option>
+          {% endfor %}
+        </select>
+        {% for error in form.rating.errors %}<p class="label text-error whitespace-normal">{{ error }}</p>{% endfor %}
+      </fieldset>
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend"><label for="{{ form.completion_status.id_for_label }}">Completion status</label></legend>
+        <select class="select select-sm w-full{% if form.completion_status.errors %} select-error{% endif %}" name="{{ form.completion_status.html_name }}" id="{{ form.completion_status.id_for_label }}" required>
+          {% for value, label in form.fields.completion_status.choices %}
+            <option value="{{ value }}"{% if form.completion_status.value == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        {% for error in form.completion_status.errors %}<p class="label text-error whitespace-normal">{{ error }}</p>{% endfor %}
+      </fieldset>
+    </div>
+    {% else %}
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Priority</legend>
       <div class="join">
@@ -116,10 +157,11 @@
       </div>
       {% for error in form.priority.errors %}<p class="label text-error">{{ error }}</p>{% endfor %}
     </fieldset>
+    {% endif %}
     <fieldset class="fieldset">
       <legend class="fieldset-legend"><label for="{{ form.notes.id_for_label }}">Notes</label></legend>
       <textarea class="textarea w-full{% if form.notes.errors %} textarea-error{% endif %}" name="{{ form.notes.html_name }}"
-                id="{{ form.notes.id_for_label }}" rows="4" placeholder="Why you want it, or the price you're waiting for">{{ form.notes.value|default_if_none:"" }}</textarea>
+                id="{{ form.notes.id_for_label }}" rows="4" placeholder="{% if saved.is_obtained %}What you thought of it{% else %}Why you want it, or the price you're waiting for{% endif %}">{{ form.notes.value|default_if_none:"" }}</textarea>
       {% for error in form.notes.errors %}<p class="label text-error">{{ error }}</p>{% endfor %}
     </fieldset>
     <div class="card-actions justify-between items-center">
@@ -128,9 +170,4 @@
     </div>
   </div>
 </form>
-{% else %}
-<div class="card-actions">
-  <a class="btn btn-ghost btn-sm text-error" href="{% url 'games:saved_game_delete' saved.pk %}">Remove…</a>
-</div>
-{% endif %}
 {% endblock %}

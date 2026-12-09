@@ -335,7 +335,7 @@ def test_wishlist_refresh_asks_only_for_the_users_own_wishlist_games(
 ):
     make_saved_game(user, "1", "Hades")
     obtained = make_saved_game(user, "2", "Celeste")
-    SavedGame.objects.filter(pk=obtained.pk).update(state=SavedGame.State.OBTAINED)
+    obtained.mark_obtained()
     make_saved_game(other_user, "3", "Spelunky")
     fake_http.get(CHEAPSHARK_GAMES_URL, json={"1": lookup_entry("1.99", title="Hades")})
 

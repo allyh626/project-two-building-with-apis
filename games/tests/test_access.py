@@ -10,6 +10,8 @@ from django.urls import reverse
         "/my-games/",
         "/my-games/1/",
         "/my-games/1/delete/",
+        "/my-games/1/obtain/",
+        "/my-games/1/unobtain/",
         "/my-games/refresh/",
         "/my-games/1/refresh/",
         "/browse/",
@@ -36,7 +38,15 @@ def test_anonymous_save_is_redirected_to_login_and_calls_no_provider(client, fak
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "path", ["/my-games/1/", "/my-games/1/delete/", "/my-games/refresh/", "/my-games/1/refresh/"]
+    "path",
+    [
+        "/my-games/1/",
+        "/my-games/1/delete/",
+        "/my-games/1/obtain/",
+        "/my-games/1/unobtain/",
+        "/my-games/refresh/",
+        "/my-games/1/refresh/",
+    ],
 )
 def test_anonymous_post_is_redirected_to_login(client, path):
     response = client.post(path, {"priority": "3"})

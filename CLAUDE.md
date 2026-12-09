@@ -34,7 +34,8 @@ A Django web app where signed-in users keep a PC game wishlist, track prices acr
 ## Data rules
 
 - `SavedGame.game` uses `on_delete=PROTECT`. Games nobody has saved are kept with their price history.
-- (Phase 7) A database check constraint, plus model and serializer validation, controls which fields each state may have: priority only on wishlist games; rating, completion status and obtained date only on obtained games. Change state only through `mark_obtained()` / `mark_wishlist()` (both added in Phase 7).
+- A database check constraint (`saved_game_fields_match_state`), plus model validation (and the serializer in Phase 10), controls which fields each state may have: wishlist games always have a priority and nothing else; obtained games have no priority, always a completion status and obtained date, and an optional rating. Change state only through `mark_obtained()` / `mark_wishlist()`; each returns `False` and changes nothing when the game is already in that state.
+- Ratings are 0.5–5.0 in half steps, checked by `validate_rating` in `games/models.py` (reuse it in the serializer).
 - A game can be refreshed at most once every 15 minutes. A new `PriceSnapshot` is saved only when the cheapest price changes (plus one when the game is first saved).
 - ITAD matching: Steam app ID lookup first, then a title search that accepts only an exact, case-insensitive title on a result of type `game`, and only when exactly one game has that title. No match leaves `itad_id` blank for a later retry.
 - Historical low: use ITAD's low when it gives one, otherwise CheapShark's lowest-ever price, and always store the source. A stored ITAD low is replaced only by a newer ITAD low, and a stored low is never cleared.

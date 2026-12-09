@@ -3,12 +3,24 @@
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 from . import stores
 
 # "Near all-time low" means at most this many times the historical low (10% above it).
 NEAR_LOW_FACTOR = Decimal("1.10")
+
+RATING_MESSAGE = "Rating must be from 0.5 to 5.0 in steps of 0.5."
+
+
+def validate_rating(value):
+    """A rating is 0.5 to 5.0 in half-star steps."""
+    if value is None:
+        return
+    if not Decimal("0.5") <= value <= Decimal("5.0") or (value * 2) % 1 != 0:
+        raise ValidationError(RATING_MESSAGE, code="invalid_rating")
 
 
 class Game(models.Model):
@@ -126,23 +138,114 @@ class SavedGame(models.Model):
         MEDIUM = 2, "Medium"
         LOW = 1, "Low"
 
+    class CompletionStatus(models.TextChoices):
+        NOT_STARTED = "not_started", "Not started"
+        IN_PROGRESS = "in_progress", "In progress"
+        COMPLETED = "completed", "Completed"
+        ABANDONED = "abandoned", "Abandoned"
+        ENDLESS = "endless", "Endless"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="saved_games"
     )
     game = models.ForeignKey(Game, on_delete=models.PROTECT, related_name="saved_by")
     state = models.CharField(max_length=10, choices=State, default=State.WISHLIST)
     notes = models.TextField(blank=True, default="")
-    # Only wishlist games have a priority; null once a game is obtained (Phase 7).
+    # Wishlist games only: null once a game is obtained.
     priority = models.PositiveSmallIntegerField(
         choices=Priority, default=Priority.MEDIUM, null=True, blank=True
     )
+    # Obtained games only: an optional rating, a completion status and the date obtained.
+    rating = models.DecimalField(
+        max_digits=2, decimal_places=1, null=True, blank=True, validators=[validate_rating]
+    )
+    completion_status = models.CharField(max_length=12, choices=CompletionStatus, blank=True)
+    date_obtained = models.DateTimeField(null=True, blank=True)
     date_added = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-priority", "-date_added"]
         constraints = [
             models.UniqueConstraint(fields=["user", "game"], name="unique_saved_game_per_user"),
+            # Priority belongs to wishlist games; rating, status and obtained date to obtained
+            # games. Rating stays optional on obtained games.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        state="wishlist",
+                        priority__isnull=False,
+                        rating__isnull=True,
+                        completion_status="",
+                        date_obtained__isnull=True,
+                    )
+                    | models.Q(
+                        models.Q(state="obtained")
+                        & models.Q(priority__isnull=True)
+                        & ~models.Q(completion_status="")
+                        & models.Q(date_obtained__isnull=False)
+                    )
+                ),
+                name="saved_game_fields_match_state",
+                violation_error_message="These details don't match the game's state.",
+            ),
         ]
 
     def __str__(self):
         return f"{self.game} ({self.get_state_display()}) for {self.user}"
+
+    @property
+    def is_obtained(self):
+        return self.state == self.State.OBTAINED
+
+    @property
+    def rating_half_stars(self):
+        """The rating as a count of half stars (3.5 is 7), or 0 when unrated."""
+        return int(self.rating * 2) if self.rating is not None else 0
+
+    def clean(self):
+        """Each state allows only its own fields. Errors name the field at fault."""
+        super().clean()
+        errors = {}
+        if self.is_obtained:
+            if self.priority is not None:
+                errors["priority"] = "Obtained games have no priority."
+            if not self.completion_status:
+                errors["completion_status"] = "Choose a completion status."
+        else:
+            if self.priority is None:
+                errors["priority"] = "Choose a priority."
+            if self.rating is not None:
+                errors["rating"] = "Only obtained games can be rated."
+            if self.completion_status:
+                errors["completion_status"] = "Only obtained games have a completion status."
+            if self.date_obtained is not None:
+                errors["date_obtained"] = "Only obtained games have an obtained date."
+        if errors:
+            raise ValidationError(errors)
+
+    def mark_obtained(self):
+        """Move a wishlist game to Obtained: "Not started", obtained now, no priority.
+        Notes are kept. Returns False, changing nothing, when it is already obtained."""
+        if self.is_obtained:
+            return False
+        self.state = self.State.OBTAINED
+        self.priority = None
+        self.rating = None
+        self.completion_status = self.CompletionStatus.NOT_STARTED
+        self.date_obtained = timezone.now()
+        self.save()
+        return True
+
+    def mark_wishlist(self):
+        """Move an obtained game back to the wishlist: Medium priority, and no rating, status
+        or obtained date. Notes are kept. Returns False, changing nothing, when it is already on
+        the wishlist."""
+        if not self.is_obtained:
+            return False
+        self.state = self.State.WISHLIST
+        self.priority = self.Priority.MEDIUM
+        self.rating = None
+        self.completion_status = ""
+        self.date_obtained = None
+        self.save()
+        return True
