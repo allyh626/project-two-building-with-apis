@@ -97,7 +97,8 @@ LOGIN_REDIRECT_URL = "games:my_games"
 LOGOUT_REDIRECT_URL = "login"
 
 LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
+# Dates and times are shown in US Central time (stored in UTC, since USE_TZ is on).
+TIME_ZONE = "America/Chicago"
 USE_I18N = True
 USE_TZ = True
 
