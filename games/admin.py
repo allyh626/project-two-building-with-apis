@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Game, PriceSnapshot, SavedGame
+from .models import Collection, Game, PriceSnapshot, SavedGame
 
 
 @admin.register(Game)
@@ -28,3 +28,11 @@ class SavedGameAdmin(admin.ModelAdmin):
     ]
     list_filter = ["state", "priority", "completion_status"]
     list_select_related = ["game", "user"]
+
+
+@admin.register(Collection)
+class CollectionAdmin(admin.ModelAdmin):
+    list_display = ["name", "user"]
+    list_select_related = ["user"]
+    search_fields = ["name"]
+    filter_horizontal = ["saved_games"]

@@ -14,6 +14,9 @@ from django.urls import reverse
         "/my-games/1/unobtain/",
         "/my-games/refresh/",
         "/my-games/1/refresh/",
+        "/collections/new/",
+        "/collections/1/edit/",
+        "/collections/1/delete/",
         "/browse/",
     ],
 )
@@ -46,6 +49,9 @@ def test_anonymous_save_is_redirected_to_login_and_calls_no_provider(client, fak
         "/my-games/1/unobtain/",
         "/my-games/refresh/",
         "/my-games/1/refresh/",
+        "/collections/new/",
+        "/collections/1/edit/",
+        "/collections/1/delete/",
     ],
 )
 def test_anonymous_post_is_redirected_to_login(client, path):

@@ -244,10 +244,10 @@ Add the `Collection` model. Users can create and rename collections, and delete 
 
 ### Acceptance criteria
 
-- [ ] A duplicate name for the same user is rejected with a form error. Two users can use the same name.
-- [ ] A game can belong to zero, one or many collections, in either state.
-- [ ] Deleting a collection removes only the collection and its links.
-- [ ] Another user's collection returns 404, and the detail form offers only the user's own collections.
+- [x] A duplicate name for the same user is rejected with a form error. Two users can use the same name.
+- [x] A game can belong to zero, one or many collections, in either state.
+- [x] Deleting a collection removes only the collection and its links.
+- [x] Another user's collection returns 404, and the detail form offers only the user's own collections.
 
 ---
 

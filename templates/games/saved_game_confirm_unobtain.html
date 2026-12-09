@@ -15,7 +15,7 @@
     <div role="alert" class="alert alert-warning alert-soft">
       <span>Its rating and completion status will be cleared.</span>
     </div>
-    <p class="text-sm opacity-70">Your notes are kept, and the game goes back on your wishlist with Medium priority.</p>
+    <p class="text-sm opacity-70">Your notes and collections are kept, and the game goes back on your wishlist with Medium priority.</p>
     <form method="post" action="{% url 'games:unobtain_saved_game' saved.pk %}" class="card-actions justify-end">
       {% csrf_token %}
       <a class="btn btn-ghost" href="{% url 'games:saved_game_detail' saved.pk %}">Cancel</a>

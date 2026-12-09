@@ -159,6 +159,20 @@
     </fieldset>
     {% endif %}
     <fieldset class="fieldset">
+      <legend class="fieldset-legend">Collections</legend>
+      {% for choice in form.collections %}
+        <label class="label text-base-content" for="{{ choice.id_for_label }}">
+          <input type="checkbox" class="checkbox checkbox-sm" name="{{ choice.data.name }}" value="{{ choice.data.value }}"
+                 id="{{ choice.id_for_label }}"{% if choice.data.selected %} checked{% endif %}>
+          {{ choice.choice_label }}
+        </label>
+      {% empty %}
+        <p class="label whitespace-normal">You have no collections yet.</p>
+      {% endfor %}
+      {% for error in form.collections.errors %}<p class="label text-error whitespace-normal">{{ error }}</p>{% endfor %}
+      <a class="link text-sm w-fit" href="{% url 'games:collection_create' %}?next={{ request.get_full_path|urlencode }}">＋ New collection</a>
+    </fieldset>
+    <fieldset class="fieldset">
       <legend class="fieldset-legend"><label for="{{ form.notes.id_for_label }}">Notes</label></legend>
       <textarea class="textarea w-full{% if form.notes.errors %} textarea-error{% endif %}" name="{{ form.notes.html_name }}"
                 id="{{ form.notes.id_for_label }}" rows="4" placeholder="{% if saved.is_obtained %}What you thought of it{% else %}Why you want it, or the price you're waiting for{% endif %}">{{ form.notes.value|default_if_none:"" }}</textarea>

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{% if collection %}Rename {{ collection.name }}{% else %}New collection{% endif %}{% endblock %}
+{% block content %}
+<div class="breadcrumbs text-sm">
+  <ul>
+    <li><a href="{% url 'games:my_games' %}">My games</a></li>
+    <li>{% if collection %}Rename collection{% else %}New collection{% endif %}</li>
+  </ul>
+</div>
+
+<form method="post" class="card bg-base-100 shadow-sm max-w-xl">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ back }}">
+  <div class="card-body gap-3">
+    <h1 class="card-title text-2xl">{% if collection %}Rename {{ collection.name }}{% else %}New collection{% endif %}</h1>
+    {% include "includes/form_fields.html" %}
+    <div class="card-actions justify-between items-center">
+      {% if collection %}
+        <a class="btn btn-ghost btn-sm text-error" href="{% url 'games:collection_delete' collection.pk %}">Delete collection…</a>
+      {% else %}
+        <span></span>
+      {% endif %}
+      <div class="flex gap-2">
+        <a class="btn btn-ghost" href="{{ back }}">Cancel</a>
+        <button type="submit" class="btn btn-primary">{% if collection %}Save name{% else %}Create collection{% endif %}</button>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}

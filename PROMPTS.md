@@ -28,6 +28,35 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 8: Collections (create, rename, delete with confirmation, per-user unique names, detail-form checkboxes, collection row and card chips)
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase eight`
+2. yes those are good tdd behaviors *(approved 3 TDD behaviors: a duplicate collection name is a form error for the same user only; the detail form offers and accepts only the user's own collections; deleting a collection needs confirmation and keeps its games)*
+3. yes you can make it pass nwo *(behavior 1 RED approved, including names matching without regard to case, and the wording "You already have a collection with that name.")*
+4. yes *(go on to behavior 2)*
+5. ye smake it pass now *(behavior 2 RED approved, with Django's own "Select a valid choice." error for a foreign collection ID)*
+6. yes go on to behaviour 3
+7. yes that's right, build the rest of the phase *(behavior 3 test approved, including the added "both games still exist" assertion)*
+
+### Summary
+- **Outcome:**
+  - New `Collection` model (user, name, M2M to `SavedGame`) with a per-user unique constraint on `Lower(name)`, so names that differ only in case count as duplicates. Migration `0004_collection`. Registered in the admin.
+  - `CollectionForm` checks for duplicate names itself, because the form has no user field and Django skips the constraint. Pages at `/collections/new/`, `/collections/<pk>/edit/` and `/collections/<pk>/delete/` (with a confirmation page that says how many games stay saved). Create and rename go back to a same-site `next` page, otherwise My games.
+  - The "Your details" form, for both wishlist and obtained games, has a checkbox per collection limited to the owner's collections, and a "＋ New collection" link that returns to the game.
+  - My games has a row of collection buttons with counts for the open tab, plus "＋ New collection". Wishlist and obtained cards show collection chips. The move-back confirmation now says collections are kept.
+  - 26 new tests in `games/tests/test_collections.py` and the access tests; 286 pass. Ruff passes. The plan's Phase 8 boxes are ticked and CLAUDE.md records the collection rules.
+- **Deviations:**
+  - All three proposed TDD behaviors and every RED test were approved as proposed.
+  - Two choices beyond the PRD, both offered for change before approval and kept: names are unique regardless of case, and the duplicate error wording.
+  - Until Phase 9 adds filtering, each collection button on My games opens that collection's rename page (where it can also be deleted) rather than filtering the list.
+- **Sideways:**
+  - **Behavior 3 was green from the start.** The delete view had been built as scaffolding before its test, so the test passed on its first run. Breaking the view on purpose showed the test catches a regression, but first as a `DoesNotExist` error rather than an assertion. An explicit "both games still exist" assertion was added and shown for approval.
+  - **Behavior 2 test repair.** Checking that `value="<pk>"` was absent could have matched the priority radio's `value="3"`, so it was narrowed to the collections checkbox before the RED was shown.
+  - **Collection row out of order.** A manual run against the dev server showed "Under $10" before "Co-op with friends": Django ignores `Meta.ordering` in queries with aggregation (the counts). The view now orders explicitly, and the counts test checks the order.
+  - **Code review (medium) found a race:** two simultaneous creates or renames to the same name could both pass the form check, and the second would hit the database constraint as a 500 error page. The save now catches the `IntegrityError`, shows the same form error and restores the stored name on a failed rename. A test simulates it by skipping the form check.
+  - **Output hidden by grep.** In the manual check, lines containing "·" were dropped because grep treated the output as binary; rerun with `grep -a`. The throwaway user `p8_manual` was deleted afterwards.
+
 ## 2026-12-09 — Phase 7: Obtained games (mark obtained / move back, state check constraint, half-star ratings, Wishlist and Obtained tabs)
 
 ### Prompts

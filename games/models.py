@@ -5,6 +5,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 from . import stores
@@ -249,3 +250,24 @@ class SavedGame(models.Model):
         self.date_obtained = None
         self.save()
         return True
+
+
+class Collection(models.Model):
+    """A user's own named group of saved games, in either state. Deleting it leaves the games
+    saved: only the collection and its links go."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="collections"
+    )
+    name = models.CharField(max_length=60)
+    saved_games = models.ManyToManyField(SavedGame, related_name="collections", blank=True)
+
+    class Meta:
+        ordering = [Lower("name"), "pk"]
+        constraints = [
+            # Case doesn't make a different name: "Co-op" and "co-op" would be confusing.
+            models.UniqueConstraint(Lower("name"), "user", name="unique_collection_name_per_user"),
+        ]
+
+    def __str__(self):
+        return self.name

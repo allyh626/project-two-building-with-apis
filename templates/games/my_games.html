@@ -18,6 +18,16 @@
   </div>
 </div>
 
+<div class="flex flex-wrap items-center gap-2" data-testid="collections">
+  <span class="text-sm opacity-70">Collections:</span>
+  {% for collection in collections %}
+    <a class="btn btn-sm btn-outline rounded-full whitespace-nowrap" href="{% url 'games:collection_edit' collection.pk %}?next={{ request.get_full_path|urlencode }}" title="Rename or delete {{ collection.name }}">{{ collection.name }} · {{ collection.game_count }}</a>
+  {% empty %}
+    <span class="text-sm opacity-60">none yet</span>
+  {% endfor %}
+  <a class="btn btn-sm btn-ghost rounded-full" href="{% url 'games:collection_create' %}?next={{ request.get_full_path|urlencode }}">＋ New collection</a>
+</div>
+
 {% if saved_games %}
   <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
     {% for saved in saved_games %}
@@ -38,6 +48,7 @@
             <a class="link link-hover" href="{{ detail_url }}">{{ saved.game.title }}</a>
           </h2>
           <div class="flex flex-wrap items-center gap-2">{% include "games/includes/stars.html" %} {% include "games/includes/status_badge.html" %}</div>
+          {% if saved.collections.all %}<div class="flex flex-wrap gap-1">{% for collection in saved.collections.all %}<span class="badge badge-outline badge-xs" data-testid="collection-chip">{{ collection.name }}</span>{% endfor %}</div>{% endif %}
           <p class="text-sm opacity-70 line-clamp-2 whitespace-pre-line">{% if saved.notes %}{{ saved.notes }}{% else %}<span class="italic">No notes</span>{% endif %}</p>
           <div class="text-xs opacity-60 mt-auto">Obtained {{ saved.date_obtained|date:"M j, Y" }}</div>
         </div>
@@ -63,6 +74,7 @@
             {% include "games/includes/change_badge.html" with change=saved.game.price_change %}
           </div>
           <div class="text-xs opacity-70">Cheapest at {{ saved.game.store_name }} · {% include "games/includes/low_text.html" with game=saved.game %}</div>
+          {% if saved.collections.all %}<div class="flex flex-wrap gap-1">{% for collection in saved.collections.all %}<span class="badge badge-outline badge-xs" data-testid="collection-chip">{{ collection.name }}</span>{% endfor %}</div>{% endif %}
           {% if saved.game.low_badge %}<div class="flex flex-wrap gap-1">{% include "games/includes/low_badge.html" with game=saved.game %}</div>{% endif %}
           <div class="text-xs opacity-60">Added {{ saved.date_added|date:"M j, Y" }}</div>
           {% if saved.game.buy_url %}

@@ -35,6 +35,7 @@ A Django web app where signed-in users keep a PC game wishlist, track prices acr
 
 - `SavedGame.game` uses `on_delete=PROTECT`. Games nobody has saved are kept with their price history.
 - A database check constraint (`saved_game_fields_match_state`), plus model validation (and the serializer in Phase 10), controls which fields each state may have: wishlist games always have a priority and nothing else; obtained games have no priority, always a completion status and obtained date, and an optional rating. Change state only through `mark_obtained()` / `mark_wishlist()`; each returns `False` and changes nothing when the game is already in that state.
+- Collection names are unique per user, ignoring case (`unique_collection_name_per_user` on `Lower(name)`). `CollectionForm.clean_name` checks it, since the form has no user field. Deleting a collection removes only it and its links. The detail form offers only the owner's collections.
 - Ratings are 0.5–5.0 in half steps, checked by `validate_rating` in `games/models.py` (reuse it in the serializer).
 - A game can be refreshed at most once every 15 minutes. A new `PriceSnapshot` is saved only when the cheapest price changes (plus one when the game is first saved).
 - ITAD matching: Steam app ID lookup first, then a title search that accepts only an exact, case-insensitive title on a result of type `game`, and only when exactly one game has that title. No match leaves `itad_id` blank for a later retry.

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ collection.name }}{% endblock %}
+{% block content %}
+<div class="breadcrumbs text-sm">
+  <ul>
+    <li><a href="{% url 'games:my_games' %}">My games</a></li>
+    <li><a href="{% url 'games:collection_edit' collection.pk %}">{{ collection.name }}</a></li>
+    <li>Delete</li>
+  </ul>
+</div>
+
+<div class="card bg-base-100 shadow-sm max-w-xl">
+  <div class="card-body gap-3">
+    <h1 class="card-title text-2xl">Delete the collection {{ collection.name }}?</h1>
+    <div role="alert" class="alert alert-info alert-soft">
+      <span>{% if collection.game_count %}The {{ collection.game_count }} game{{ collection.game_count|pluralize }} in it stay{{ collection.game_count|pluralize:"s," }} saved, with {{ collection.game_count|pluralize:"its,their" }} notes and other collections.{% else %}It has no games in it.{% endif %}</span>
+    </div>
+    <p class="text-sm opacity-70">Only the collection and its links to games are removed.</p>
+    <form method="post" action="{% url 'games:collection_delete' collection.pk %}" class="card-actions justify-end">
+      {% csrf_token %}
+      <a class="btn btn-ghost" href="{% url 'games:collection_edit' collection.pk %}">Cancel</a>
+      <button type="submit" class="btn btn-error">Delete collection</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

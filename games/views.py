@@ -2,18 +2,23 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import dateformat, timezone
 from django.utils.html import format_html
-from django.utils.http import urlencode
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_POST
 
 from . import services, wishlist
-from .forms import ObtainedDetailsForm, WishlistDetailsForm
-from .models import Game, SavedGame
+from .forms import (
+    DUPLICATE_COLLECTION_NAME,
+    CollectionForm,
+    ObtainedDetailsForm,
+    WishlistDetailsForm,
+)
+from .models import Collection, Game, SavedGame
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +36,7 @@ def my_games(request):
         wishlist=Count("pk", filter=Q(state=SavedGame.State.WISHLIST)),
         obtained=Count("pk", filter=Q(state=SavedGame.State.OBTAINED)),
     )
-    saved_games = mine.filter(state=tab).select_related("game")
+    saved_games = mine.filter(state=tab).select_related("game").prefetch_related("collections")
     if tab == SavedGame.State.WISHLIST:
         # The change badge compares each game's two latest snapshots: fetch them in one query.
         saved_games = saved_games.prefetch_related("game__snapshots")
@@ -39,7 +44,19 @@ def my_games(request):
         saved_games = saved_games.order_by(
             F("rating").desc(nulls_last=True), "-date_obtained", "-pk"
         )
-    context = {"tab": tab, "counts": counts, "saved_games": saved_games}
+    # Each collection's count is of its games on the open tab. Meta.ordering is ignored in
+    # aggregate queries, so the order is given again.
+    collections = (
+        Collection.objects.filter(user=request.user)
+        .annotate(game_count=Count("saved_games", filter=Q(saved_games__state=tab)))
+        .order_by(*Collection._meta.ordering)
+    )
+    context = {
+        "tab": tab,
+        "counts": counts,
+        "saved_games": saved_games,
+        "collections": collections,
+    }
     return render(request, "games/my_games.html", context)
 
 
@@ -105,6 +122,77 @@ def saved_game_delete(request, pk):
         messages.success(request, f"Removed {title} from your list.")
         return redirect(my_games_url(state))
     return render(request, "games/saved_game_confirm_delete.html", {"saved": saved})
+
+
+def safe_next(request, default):
+    """The page to go back to: the request's own `next` when it is on this site, else default."""
+    target = request.POST.get("next") or request.GET.get("next") or ""
+    if url_has_allowed_host_and_scheme(
+        target, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return target
+    return default
+
+
+@login_required
+def collection_create(request):
+    """Create a collection, then go back to where the user came from (My games by default)."""
+    back = safe_next(request, reverse("games:my_games"))
+    if request.method == "POST":
+        form = CollectionForm(request.POST, user=request.user)
+        if form.is_valid() and save_collection(form):
+            collection = form.instance
+            messages.success(request, f"Created the collection {collection.name}.")
+            return redirect(back)
+    else:
+        form = CollectionForm(user=request.user)
+    return render(request, "games/collection_form.html", {"form": form, "back": back})
+
+
+@login_required
+def collection_edit(request, pk):
+    """Rename one of the user's collections."""
+    collection = get_object_or_404(Collection, pk=pk, user=request.user)
+    back = safe_next(request, reverse("games:my_games"))
+    if request.method == "POST":
+        form = CollectionForm(request.POST, instance=collection, user=request.user)
+        if form.is_valid() and save_collection(form):
+            messages.success(request, f"Renamed the collection to {collection.name}.")
+            return redirect(back)
+    else:
+        form = CollectionForm(instance=collection, user=request.user)
+    context = {"form": form, "collection": collection, "back": back}
+    return render(request, "games/collection_form.html", context)
+
+
+def save_collection(form):
+    """Save a valid CollectionForm. Two requests at once can both pass the duplicate check, so
+    the unique constraint can still refuse the second: report that as the same form error."""
+    try:
+        with transaction.atomic():
+            form.save()
+    except IntegrityError:
+        if form.instance.pk:
+            # The form already put the refused name on the instance: show the stored one.
+            form.instance.refresh_from_db(fields=["name"])
+        form.add_error("name", DUPLICATE_COLLECTION_NAME)
+        return False
+    return True
+
+
+@login_required
+def collection_delete(request, pk):
+    """GET asks for confirmation. POST deletes only the collection and its links: the games in
+    it stay saved."""
+    collection = get_object_or_404(
+        Collection.objects.annotate(game_count=Count("saved_games")), pk=pk, user=request.user
+    )
+    if request.method == "POST":
+        name = collection.name
+        collection.delete()
+        messages.success(request, f"Deleted the collection {name}. Its games are still saved.")
+        return redirect("games:my_games")
+    return render(request, "games/collection_confirm_delete.html", {"collection": collection})
 
 
 @login_required

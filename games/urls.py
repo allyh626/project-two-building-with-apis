@@ -14,6 +14,9 @@ urlpatterns = [
     path("my-games/<int:pk>/obtain/", views.obtain_saved_game, name="obtain_saved_game"),
     path("my-games/<int:pk>/unobtain/", views.unobtain_saved_game, name="unobtain_saved_game"),
     path("my-games/<int:pk>/delete/", views.saved_game_delete, name="saved_game_delete"),
+    path("collections/new/", views.collection_create, name="collection_create"),
+    path("collections/<int:pk>/edit/", views.collection_edit, name="collection_edit"),
+    path("collections/<int:pk>/delete/", views.collection_delete, name="collection_delete"),
     path("browse/", views.browse, name="browse"),
     path("browse/save/", views.save_game, name="save_game"),
 ]
