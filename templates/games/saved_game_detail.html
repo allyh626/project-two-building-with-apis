@@ -35,7 +35,7 @@
         <div class="stat">
           <div class="stat-title">Current ({{ saved.game.store_name }})</div>
           <div class="stat-value text-2xl">${{ saved.game.current_price|floatformat:2 }}</div>
-          <div class="stat-desc">Checked {{ saved.game.price_updated_at|date:"M j, Y g:i A" }}</div>
+          <div class="stat-desc flex flex-wrap items-center gap-1">{% include "games/includes/change_badge.html" with change=saved.game.price_change %} Checked {{ saved.game.price_updated_at|date:"M j, Y g:i A" }}</div>
         </div>
         <div class="stat">
           <div class="stat-title">Retail</div>
@@ -59,6 +59,41 @@
     </div>
   </div>
 </div>
+
+{% with history=saved.game.price_history %}
+<div class="card bg-base-100 shadow-sm">
+  <div class="card-body gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="card-title text-lg">Price history</h2>
+      {% if saved.state == "wishlist" %}
+        <form method="post" action="{% url 'games:refresh_saved_game' saved.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm">↻ Refresh this price</button>
+        </form>
+      {% endif %}
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table table-sm" data-testid="price-history">
+        <thead><tr><th>Date</th><th>Price</th><th>Store</th><th>Retail</th><th>Change</th></tr></thead>
+        <tbody>
+          {% for snapshot in history %}
+            <tr>
+              <td>{{ snapshot.fetched_at|date:"M j, Y g:i A" }}</td>
+              <td class="font-semibold">${{ snapshot.price|floatformat:2 }}</td>
+              <td>{{ snapshot.store_name }}</td>
+              <td>${{ snapshot.retail_price|floatformat:2 }}</td>
+              <td>{% if snapshot.change is None %}<span class="opacity-60">First recorded</span>{% elif snapshot.change < 0 %}<span class="text-success">▼ ${{ snapshot.change|floatformat:2|cut:"-" }}</span>{% elif snapshot.change > 0 %}<span class="text-error">▲ ${{ snapshot.change|floatformat:2 }}</span>{% else %}<span class="opacity-60">No change</span>{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="opacity-60">No prices recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="text-xs opacity-60">A new row is added only when the cheapest price changes. Each game's price can be refreshed once every 15 minutes.</p>
+  </div>
+</div>
+{% endwith %}
 
 {% if form %}
 <form method="post" action="{% url 'games:saved_game_detail' saved.pk %}" class="card bg-base-100 shadow-sm max-w-xl">

@@ -5,13 +5,14 @@ from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import dateformat, timezone
 from django.utils.html import format_html
 from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
 from . import services, wishlist
 from .forms import WishlistDetailsForm
-from .models import SavedGame
+from .models import Game, SavedGame
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,8 @@ def my_games(request):
     wishlist_games = SavedGame.objects.filter(
         user=request.user, state=SavedGame.State.WISHLIST
     ).select_related("game")
+    # The change badge compares each game's two latest snapshots: fetch them all in one query.
+    wishlist_games = wishlist_games.prefetch_related("game__snapshots")
     return render(request, "games/my_games.html", {"saved_games": wishlist_games})
 
 
@@ -58,6 +61,90 @@ def saved_game_delete(request, pk):
         messages.success(request, f"Removed {title} from your list.")
         return redirect("games:my_games")
     return render(request, "games/saved_game_confirm_delete.html", {"saved": saved})
+
+
+@login_required
+@require_POST
+def refresh_wishlist(request):
+    """Refresh the prices of every game on the user's wishlist, then go back to My games."""
+    games = list(
+        Game.objects.filter(saved_by__user=request.user, saved_by__state=SavedGame.State.WISHLIST)
+    )
+    if not games:
+        messages.info(request, "Your wishlist is empty, so there are no prices to refresh.")
+    else:
+        run_refresh(request, games, single=False)
+    return redirect("games:my_games")
+
+
+@login_required
+@require_POST
+def refresh_saved_game(request, pk):
+    """Refresh the price of one saved game, then go back to its detail page."""
+    saved = get_object_or_404(SavedGame.objects.select_related("game"), pk=pk, user=request.user)
+    run_refresh(request, [saved.game], single=True)
+    return redirect("games:saved_game_detail", pk=saved.pk)
+
+
+def run_refresh(request, games, *, single):
+    """Run a refresh and report it through messages. A CheapShark failure changes nothing."""
+    try:
+        result = wishlist.refresh_prices(games)
+    except services.ApiError as exc:
+        logger.warning("CheapShark refresh failed: %s %s", exc, exc.detail, exc_info=True)
+        messages.error(request, f"{exc} No prices were changed. {SAVED_GAMES_UNAFFECTED}")
+        return
+    for level, text in refresh_messages(result, single):
+        messages.add_message(request, level, text)
+
+
+def refresh_messages(result, single):
+    """The messages that sum up a refresh, as (level, text) pairs."""
+    found = []
+    if result.refreshed:
+        if single:
+            game = result.refreshed[0]
+            change = (
+                f"It changed to ${game.current_price:.2f}."
+                if result.changed
+                else "No change since the last refresh."
+            )
+            found.append((messages.SUCCESS, f"Refreshed the price of {game.title}. {change}"))
+        else:
+            found.append(
+                (
+                    messages.SUCCESS,
+                    f"Refreshed prices for {count_of(len(result.refreshed), 'game')} · "
+                    f"{len(result.changed)} changed.",
+                )
+            )
+    if result.skipped:
+        retry = dateformat.format(timezone.localtime(result.retry_at), "g:i A")
+        if single:
+            what = f"{result.skipped[0].title}'s price was"
+        elif not result.refreshed and not result.not_listed:
+            what = "Prices were"
+        else:
+            what = f"{count_of(len(result.skipped), 'game')} skipped: their prices were"
+        found.append(
+            (
+                messages.WARNING,
+                f"{what} refreshed less than 15 minutes ago. Try again after {retry}.",
+            )
+        )
+    if result.not_listed:
+        titles = ", ".join(game.title for game in result.not_listed)
+        their = "its price wasn't" if len(result.not_listed) == 1 else "their prices weren't"
+        found.append(
+            (messages.WARNING, f"CheapShark no longer lists {titles}, so {their} updated.")
+        )
+    if result.warning:
+        found.append((messages.WARNING, result.warning))
+    return found
+
+
+def count_of(number, noun):
+    return f"{number} {noun}{'' if number == 1 else 's'}"
 
 
 @login_required

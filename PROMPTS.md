@@ -28,6 +28,44 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 6: Refresh prices (batched CheapShark lookup, 15-minute limit, snapshot on change), change badges and price-history table
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase six`
+2. yes those are good *(approved 3 TDD behaviors: a snapshot only when the cheapest price changes, with the Game's latest-price fields updated either way; a refresh within 15 minutes skips the game without a provider call and says "Try again after <time>"; a wishlist over 25 games is fetched in batches of 25, all before anything is written)*
+3. yes, make it pass *(behavior 1 RED approved)*
+4. yes, move on to behavior 2
+5. yes, make it pass *(behavior 2 RED approved, including the "Try again after" wording)*
+6. yes you can do the second one now *(taken to mean the next behavior, batching, since behavior 2 was done)*
+7. yes, make it pass *(behavior 3 RED approved)*
+8. yes, finish the rest of phase six
+
+### Summary
+- **Outcome:**
+  - One real CheapShark `/games?ids=82,612` call was made first, to shape the test fixtures. Each game in the response has the same shape as the single lookup. Unknown IDs are left out, and when none are known CheapShark returns 404 `[]`.
+  - `services.lookup_games(ids)` covers up to 25 IDs. A game that is missing, has no deals or can't be read maps to None ("no longer listed"), so one bad game doesn't hide the others. `services.itad_history_lows(ids)` fetches ITAD lows for many games in one request; `itad_history_low` now wraps it and keeps its Phase 5 behavior.
+  - `wishlist.refresh_prices(games)` is shared by pages and, later, the API. It returns a `RefreshResult` (refreshed, changed, skipped, not listed, retry time, ITAD warning). In order, it:
+    1. skips games fetched within 15 minutes, without calling CheapShark
+    2. fetches every batch of 25 before writing anything, so a CheapShark failure changes nothing
+    3. retries ITAD matching for unmatched games, then gets the ITAD lows in one request
+    4. in one transaction, updates each Game's latest-price fields, title and thumbnail, applies the historical-low rules, and adds a snapshot only on a price change (the "snapshot only on change" step is now shared with saving)
+  - New POST views: `/my-games/refresh/` (wishlist games only) and `/my-games/<pk>/refresh/`. Their summary messages cover games refreshed and changed, "Try again after 3:07 PM" in Central time, "CheapShark no longer lists …", and ITAD warnings. A CheapShark failure gives the classified error plus "No prices were changed. Your saved games are unaffected."
+  - Cards and the detail page's Current stat show a green ▼ / red ▲ change badge comparing the two newest snapshots (My games fetches snapshots in one prefetch query). The detail page has a Price history table (date, price, store, retail, change; newest first; "First recorded" on the oldest row) with a "Refresh this price" button. My games has "↻ Refresh prices".
+  - 212 tests pass (was 168). Ruff check and format pass, `makemigrations --check` is clean (no migration needed), CSS rebuilt. A live refresh of Portal and LEGO Batman against the real APIs, run inside a rolled-back transaction, confirmed batching, the ITAD low kept for Portal, CheapShark's low as LEGO Batman's fallback, the 15-minute skip message, the history table and the badges. Phase 6 boxes ticked in the plan.
+- **Deviations:**
+  - All three TDD behaviors were accepted as proposed, with no changes to their assertions.
+  - Refresh is also allowed for one obtained game (the button only shows on wishlist games). Phase 7 can decide whether to keep that.
+  - A game saved within the last 15 minutes counts as freshly fetched, so refreshing it straight after saving gives the "try again after" message.
+- **Sideways:**
+  - Behavior 3's RED was a `ValueError` from `lookup_games`'s deliberate 25-ID guard, not an assertion failure. This was explained when the RED was shown, because the missing piece was the batching itself.
+  - Test mistakes caught while running them: a message left in the cookie from an earlier POST (cookie cleared, noted as a mechanical repair); a batch-failure callback that would have failed the wrong request (fixed before showing the RED); ITAD failure tests faking the title search when the app-ID lookup is called first; and a five-word date that broke the history-row parsing.
+  - The first live check piped its script into `manage.py shell`, which ran it as an interactive session and printed nothing useful. The second run hit a Windows cp1252 error printing "▼", which also rolled the transaction back. The third run, with `-c` and UTF-8 output, worked. No leftover data.
+  - The medium code review gave 4 findings, all fixed with tests:
+    - an ITAD history-low entry with a non-string `id` could crash a save or refresh
+    - one unusable ITAD low in a batch voided every game's low
+    - ITAD matching on a big unmatched wishlist could block a refresh for minutes (now capped by a 10-second matching budget per refresh)
+    - a refresh used Game state loaded before the slow provider calls, so it could overwrite an ITAD low saved in the meantime (games are now reloaded in the write transaction, and one written meanwhile counts as skipped)
+
 ## 2026-12-08 — Phase 5: ITAD matching, historical low with CheapShark fallback, All-time / Near all-time low badges
 
 ### Prompts

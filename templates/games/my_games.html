@@ -3,7 +3,15 @@
 {% block content %}
 <div class="flex flex-wrap items-center justify-between gap-3">
   <h1 class="text-2xl font-bold">My games</h1>
-  <span class="text-sm opacity-70">Wishlist ({{ saved_games|length }})</span>
+  <div class="flex items-center gap-3">
+    <span class="text-sm opacity-70">Wishlist ({{ saved_games|length }})</span>
+    {% if saved_games %}
+      <form method="post" action="{% url 'games:refresh_wishlist' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary btn-sm">↻ Refresh prices</button>
+      </form>
+    {% endif %}
+  </div>
 </div>
 
 {% if saved_games %}
@@ -29,6 +37,7 @@
           <div class="flex items-baseline flex-wrap gap-2">
             <span class="text-2xl font-bold">${{ saved.game.current_price|floatformat:2 }}</span>
             {% if saved.game.discount_percent %}<span class="line-through opacity-50 text-sm">${{ saved.game.retail_price|floatformat:2 }}</span>{% endif %}
+            {% include "games/includes/change_badge.html" with change=saved.game.price_change %}
           </div>
           <div class="text-xs opacity-70">Cheapest at {{ saved.game.store_name }} · {% include "games/includes/low_text.html" with game=saved.game %}</div>
           {% if saved.game.low_badge %}<div class="flex flex-wrap gap-1">{% include "games/includes/low_badge.html" with game=saved.game %}</div>{% endif %}

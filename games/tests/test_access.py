@@ -4,7 +4,16 @@ from django.urls import reverse
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "path", ["/", "/my-games/", "/my-games/1/", "/my-games/1/delete/", "/browse/"]
+    "path",
+    [
+        "/",
+        "/my-games/",
+        "/my-games/1/",
+        "/my-games/1/delete/",
+        "/my-games/refresh/",
+        "/my-games/1/refresh/",
+        "/browse/",
+    ],
 )
 def test_anonymous_visitor_is_redirected_to_login(client, path):
     response = client.get(path, follow=True)
@@ -26,7 +35,9 @@ def test_anonymous_save_is_redirected_to_login_and_calls_no_provider(client, fak
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("path", ["/my-games/1/", "/my-games/1/delete/"])
+@pytest.mark.parametrize(
+    "path", ["/my-games/1/", "/my-games/1/delete/", "/my-games/refresh/", "/my-games/1/refresh/"]
+)
 def test_anonymous_post_is_redirected_to_login(client, path):
     response = client.post(path, {"priority": "3"})
 

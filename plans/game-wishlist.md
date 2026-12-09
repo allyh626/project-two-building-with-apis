@@ -203,11 +203,11 @@ Cards show a green ▼ or red ▲ badge comparing the two most recent snapshots.
 
 ### Acceptance criteria
 
-- [ ] An unchanged price adds no snapshot, and a changed price adds exactly one.
-- [ ] Refreshing again within 15 minutes skips the game and gives a "try again at …" message.
-- [ ] Wishlists with more than 25 games are split into multiple batched requests.
-- [ ] A game CheapShark no longer lists gives a "no longer listed" message. A CheapShark outage changes nothing and shows an error.
-- [ ] The change badge and the history table are correct with 1, 2 and many snapshots.
+- [x] An unchanged price adds no snapshot, and a changed price adds exactly one.
+- [x] Refreshing again within 15 minutes skips the game and gives a "try again at …" message.
+- [x] Wishlists with more than 25 games are split into multiple batched requests.
+- [x] A game CheapShark no longer lists gives a "no longer listed" message. A CheapShark outage changes nothing and shows an error.
+- [x] The change badge and the history table are correct with 1, 2 and many snapshots.
 
 ---
 

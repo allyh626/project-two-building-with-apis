@@ -2,8 +2,9 @@
 
 import logging
 import re
-from dataclasses import dataclass
-from datetime import timedelta
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -16,6 +17,9 @@ logger = logging.getLogger(__name__)
 CHEAPSHARK_ID_PATTERN = re.compile(r"[0-9]{1,20}")
 # A game's prices are fetched from CheapShark at most once in this interval.
 REFRESH_INTERVAL = timedelta(minutes=15)
+# One refresh spends at most about this long matching unmatched games to IsThereAnyDeal (plus
+# the call already running). Games left over are matched on a later refresh.
+ITAD_MATCH_BUDGET_SECONDS = 10
 
 
 class InvalidGameId(ValueError):
@@ -164,17 +168,28 @@ def record_save(user, details, fetched_at):
             },
         )
         apply_historical_low(game, details)
-        latest = game.snapshots.first()
-        if latest is None or latest.price != cheapest["price"]:
-            PriceSnapshot.objects.create(
-                game=game,
-                price=cheapest["price"],
-                retail_price=cheapest["retail_price"],
-                store_id=cheapest["store_id"],
-                deal_id=cheapest["deal_id"],
-                fetched_at=fetched_at,
-            )
+        snapshot_if_changed(game, cheapest, fetched_at)
         return SavedGame.objects.create(user=user, game=game)
+
+
+def snapshot_if_changed(game, cheapest, fetched_at):
+    """Record a PriceSnapshot of the cheapest deal unless the latest one has the same price.
+    Returns True when a snapshot was added."""
+    latest = game.snapshots.first()
+    if latest is not None and latest.price == cheapest["price"]:
+        return False
+    PriceSnapshot.objects.create(
+        game=game,
+        price=cheapest["price"],
+        retail_price=cheapest["retail_price"],
+        store_id=cheapest["store_id"],
+        deal_id=cheapest["deal_id"],
+        fetched_at=fetched_at,
+    )
+    return True
+
+
+LOW_FIELDS = ["itad_id", "historical_low", "historical_low_date", "historical_low_source"]
 
 
 def apply_historical_low(game, details):
@@ -202,3 +217,133 @@ def apply_historical_low(game, details):
     game.save(
         update_fields=["itad_id", "historical_low", "historical_low_date", "historical_low_source"]
     )
+
+
+@dataclass
+class RefreshResult:
+    """What a refresh did. `retry_at` is when every skipped game can be refreshed again."""
+
+    refreshed: list = field(default_factory=list)
+    changed: list = field(default_factory=list)
+    skipped: list = field(default_factory=list)
+    not_listed: list = field(default_factory=list)
+    retry_at: datetime | None = None
+    warning: str = ""
+
+
+def refresh_prices(games):
+    """Refresh the current prices of `games` from CheapShark and return a RefreshResult.
+
+    A game fetched within REFRESH_INTERVAL is skipped without calling CheapShark. The rest are
+    fetched in batches of up to services.LOOKUP_BATCH_SIZE, all before anything is written, so a
+    CheapShark failure (raised as services.ApiError) changes nothing. Games without an ITAD ID
+    are matched again and historical lows updated; an ITAD failure only sets `warning`. Then, in
+    one transaction, each Game's latest-price fields are updated, and a PriceSnapshot is added
+    only when the cheapest price changed.
+    """
+    result = RefreshResult()
+    cutoff = timezone.now() - REFRESH_INTERVAL
+    due = [game for game in games if game.price_updated_at <= cutoff]
+    result.skipped = [game for game in games if game.price_updated_at > cutoff]
+    if not due:
+        if result.skipped:
+            result.retry_at = (
+                max(game.price_updated_at for game in result.skipped) + REFRESH_INTERVAL
+            )
+        return result
+
+    ids = [game.cheapshark_id for game in due]
+    size = services.LOOKUP_BATCH_SIZE
+    found = {}
+    for start in range(0, len(ids), size):
+        found.update(services.lookup_games(ids[start : start + size]))
+    fetched_at = timezone.now()
+
+    result.not_listed = [game for game in due if found.get(game.cheapshark_id) is None]
+    listed = [game for game in due if found.get(game.cheapshark_id) is not None]
+    itad_results, itad_error = refresh_itad(listed, found)
+    with transaction.atomic():
+        for game in listed:
+            # Another refresh or save may have written this Game during the provider calls:
+            # decide with what's stored now, not what was loaded before them.
+            game.refresh_from_db(fields=[*LOW_FIELDS, "price_updated_at"])
+            if game.price_updated_at > timezone.now() - REFRESH_INTERVAL:
+                result.skipped.append(game)
+                continue
+            details = found[game.cheapshark_id]
+            details["itad"] = itad_results[game.cheapshark_id]
+            result.refreshed.append(game)
+            if record_refresh(game, details, fetched_at):
+                result.changed.append(game)
+    if result.skipped:
+        result.retry_at = max(game.price_updated_at for game in result.skipped) + REFRESH_INTERVAL
+    if itad_error:
+        result.warning = (
+            itad_warning(itad_error, listed[0])
+            if len(listed) == 1
+            else f"{itad_error} Lowest-ever prices couldn't be updated from IsThereAnyDeal, so the"
+            " ones found earlier (or CheapShark's) are shown."
+        )
+    return result
+
+
+def refresh_itad(games, found):
+    """Match `games` that have no ITAD ID yet, then fetch ITAD's lows for every matched game.
+
+    Returns ({cheapshark_id: ItadResult}, the ApiError if ITAD failed, else None). ITAD is not
+    called again after its first failure, and matching stops once ITAD_MATCH_BUDGET_SECONDS
+    have passed, so a refresh never waits long on the optional provider; matches found before
+    either are kept. Skipped without an ITAD key.
+    """
+    results = {game.cheapshark_id: ItadResult(itad_id=game.itad_id) for game in games}
+    if not services.itad_key() or not games:
+        return results, None
+    deadline = time.monotonic() + ITAD_MATCH_BUDGET_SECONDS
+    try:
+        for game in games:
+            itad = results[game.cheapshark_id]
+            if not itad.itad_id and time.monotonic() < deadline:
+                details = found[game.cheapshark_id]
+                steam_app_id = details["steam_app_id"] or game.steam_app_id
+                itad.itad_id = services.find_itad_id(steam_app_id, details["title"]) or ""
+        matched = [itad for itad in results.values() if itad.itad_id]
+        size = services.LOOKUP_BATCH_SIZE
+        for start in range(0, len(matched), size):
+            batch = matched[start : start + size]
+            lows = services.itad_history_lows([itad.itad_id for itad in batch])
+            for itad in batch:
+                itad.low = lows.get(itad.itad_id)
+    except services.ApiError as exc:
+        # No exc_info: the chained request error can include the URL, which holds the API key.
+        logger.warning("IsThereAnyDeal failed during a price refresh: %s %s", exc, exc.detail)
+        return results, exc
+    return results, None
+
+
+def record_refresh(game, details, fetched_at):
+    """Store a refreshed price and historical low on the Game. Returns True when the cheapest
+    price changed (and a snapshot was added)."""
+    cheapest = details["cheapest"]
+    game.title = details["title"]
+    game.thumbnail = details["thumbnail"]
+    if details["steam_app_id"]:
+        game.steam_app_id = details["steam_app_id"]
+    game.current_price = cheapest["price"]
+    game.retail_price = cheapest["retail_price"]
+    game.current_store_id = cheapest["store_id"]
+    game.current_deal_id = cheapest["deal_id"]
+    game.price_updated_at = fetched_at
+    game.save(
+        update_fields=[
+            "title",
+            "thumbnail",
+            "steam_app_id",
+            "current_price",
+            "retail_price",
+            "current_store_id",
+            "current_deal_id",
+            "price_updated_at",
+        ]
+    )
+    apply_historical_low(game, details)
+    return snapshot_if_changed(game, cheapest, fetched_at)

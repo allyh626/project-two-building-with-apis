@@ -188,6 +188,47 @@ def lookup_game(game_id):
         raise unexpected_format("CheapShark") from exc
 
 
+LOOKUP_BATCH_SIZE = 25  # CheapShark's limit for one multi-game lookup.
+
+
+def lookup_games(game_ids):
+    """Fetch up to LOOKUP_BATCH_SIZE games from CheapShark in one request, for refreshing them.
+
+    Returns {game_id: details or None}, with details shaped like lookup_game's. A game that
+    CheapShark no longer lists (left out of the response, or with no deals) or whose data can't
+    be used maps to None, so one bad game never hides the others. Raises ApiError when the
+    request itself fails.
+    """
+    game_ids = [str(game_id) for game_id in game_ids]
+    if not 0 < len(game_ids) <= LOOKUP_BATCH_SIZE:
+        raise ValueError(f"lookup_games takes 1 to {LOOKUP_BATCH_SIZE} IDs")
+    try:
+        data = request_json(
+            "CheapShark", "GET", f"{CHEAPSHARK_BASE}/games", params={"ids": ",".join(game_ids)}
+        )
+    except ApiError as exc:
+        # When none of the IDs is listed, CheapShark answers 404 with an empty list.
+        if exc.status != 404:
+            raise
+        data = {}
+    if data == []:
+        data = {}
+    if not isinstance(data, dict):
+        raise unexpected_format("CheapShark")
+    results = {}
+    for game_id in game_ids:
+        entry = data.get(game_id)
+        if not isinstance(entry, dict) or not entry.get("deals"):
+            results[game_id] = None
+            continue
+        try:
+            results[game_id] = parse_game_lookup(game_id, entry)
+        except KeyError, TypeError, ValueError, AttributeError, InvalidOperation:
+            logger.warning("Unusable CheapShark lookup for game %s: %r", game_id, entry)
+            results[game_id] = None
+    return results
+
+
 def parse_price(value):
     price = Decimal(value)
     if not price.is_finite() or price < 0:
@@ -302,18 +343,45 @@ def itad_game_id(game):
 
 def itad_history_low(itad_id):
     """The game's lowest-ever US price on ITAD as {"price", "date"}, or None when ITAD has none.
-    Raises ApiError when ITAD fails."""
+    Raises ApiError when ITAD fails or its entry for the game can't be used."""
+    return parse_itad_low(itad_history_entries([itad_id]).get(itad_id))
+
+
+def itad_history_lows(itad_ids):
+    """Lowest-ever US prices for several ITAD games in one request: {itad_id: low or None},
+    each low shaped like itad_history_low's. An entry that can't be used is logged and maps to
+    None, so it never hides the other games' lows. Raises ApiError when the request fails."""
+    entries = itad_history_entries(itad_ids)
+    lows = {}
+    for itad_id in itad_ids:
+        try:
+            lows[itad_id] = parse_itad_low(entries.get(itad_id))
+        except ApiError:
+            logger.warning("Unusable IsThereAnyDeal low for %s: %r", itad_id, entries.get(itad_id))
+            lows[itad_id] = None
+    return lows
+
+
+def itad_history_entries(itad_ids):
+    """POST historylow for `itad_ids` and return ITAD's entries keyed by game ID."""
     data = request_json(
         "IsThereAnyDeal",
         "POST",
         f"{ITAD_BASE}/games/historylow/v1",
         params={"key": itad_key(), "country": ITAD_COUNTRY},
-        json_body=[itad_id],
+        json_body=list(itad_ids),
         timeout=ITAD_TIMEOUT_SECONDS,
     )
     if not isinstance(data, list):
         raise unexpected_format("IsThereAnyDeal")
-    entry = next((e for e in data if isinstance(e, dict) and e.get("id") == itad_id), None)
+    return {
+        entry["id"]: entry
+        for entry in data
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+
+
+def parse_itad_low(entry):
     low = entry.get("low") if entry else None
     if not low:
         return None

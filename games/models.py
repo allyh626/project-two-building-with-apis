@@ -72,6 +72,25 @@ class Game(models.Model):
             return "near"
         return ""
 
+    @property
+    def price_change(self):
+        """The latest snapshot's price minus the one before it, or None with fewer than two.
+        Uses prefetched snapshots when the list view prefetched them."""
+        recent = self.snapshots.all()[:2]
+        if len(recent) < 2:
+            return None
+        return recent[0].price - recent[1].price
+
+    def price_history(self):
+        """Snapshots newest first, each with `change` set to its price minus the previous
+        snapshot's (None on the oldest, which has nothing to compare with)."""
+        snapshots = list(self.snapshots.all())
+        for newer, older in zip(snapshots, snapshots[1:], strict=False):
+            newer.change = newer.price - older.price
+        if snapshots:
+            snapshots[-1].change = None
+        return snapshots
+
 
 class PriceSnapshot(models.Model):
     """The cheapest deal across stores for a Game at one moment."""
@@ -89,6 +108,10 @@ class PriceSnapshot(models.Model):
 
     def __str__(self):
         return f"{self.game} ${self.price} at {self.fetched_at:%Y-%m-%d %H:%M}"
+
+    @property
+    def store_name(self):
+        return stores.store_name(self.store_id)
 
 
 class SavedGame(models.Model):
