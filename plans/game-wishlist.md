@@ -305,9 +305,9 @@ The serializers enforce the state and rating rules. Validation errors name the i
 
 ### Acceptance criteria
 
-- [ ] Anonymous requests are refused. Another user's records return 404.
-- [ ] Creating with only a CheapShark ID fills in the details from the server. A duplicate gives a validation error.
-- [ ] Updates that break the state rules (for example, a rating on a wishlist game) or the rating steps return 400 naming the field.
-- [ ] Obtain, unobtain and refresh-price follow the same rules as the pages, including the 15-minute limit.
-- [ ] A CheapShark failure returns 503 with `detail`. An ITAD-only failure still succeeds.
-- [ ] Results of list filters and pagination match the My games page.
+- [x] Anonymous requests are refused. Another user's records return 404.
+- [x] Creating with only a CheapShark ID fills in the details from the server. A duplicate gives a validation error.
+- [x] Updates that break the state rules (for example, a rating on a wishlist game) or the rating steps return 400 naming the field.
+- [x] Obtain, unobtain and refresh-price follow the same rules as the pages, including the 15-minute limit.
+- [x] A CheapShark failure returns 503 with `detail`. An ITAD-only failure still succeeds.
+- [x] Results of list filters and pagination match the My games page.

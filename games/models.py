@@ -127,6 +127,11 @@ class PriceSnapshot(models.Model):
         return stores.store_name(self.store_id)
 
 
+# The fields a state change sets. Only these are saved, so a change never writes back notes
+# loaded before someone else edited them.
+STATE_FIELDS = ["state", "priority", "rating", "completion_status", "date_obtained"]
+
+
 class SavedGame(models.Model):
     """One user's record of one game, on their wishlist or obtained."""
 
@@ -234,7 +239,7 @@ class SavedGame(models.Model):
         self.rating = None
         self.completion_status = self.CompletionStatus.NOT_STARTED
         self.date_obtained = timezone.now()
-        self.save()
+        self.save(update_fields=STATE_FIELDS)
         return True
 
     def mark_wishlist(self):
@@ -248,7 +253,7 @@ class SavedGame(models.Model):
         self.rating = None
         self.completion_status = ""
         self.date_obtained = None
-        self.save()
+        self.save(update_fields=STATE_FIELDS)
         return True
 
 

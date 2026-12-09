@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "rest_framework",
     "accounts",
     "games",
 ]
@@ -92,6 +93,16 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
+
+# The JSON API under /api/ uses the same session login as the pages. Everything needs a
+# logged-in user, and lists come 10 to a page like My games.
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PAGINATION_CLASS": "games.pagination.ForgivingPageNumberPagination",
+    "PAGE_SIZE": 10,
+    "EXCEPTION_HANDLER": "games.api.exception_handler",
+}
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "games:my_games"

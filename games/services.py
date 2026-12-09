@@ -33,6 +33,14 @@ class ApiError(Exception):
         self.detail = detail
 
 
+class NotListed(ApiError):
+    """CheapShark answered, but doesn't list the game (or has no deals for it). Unlike other
+    failures, trying again won't help: the ID itself is the problem."""
+
+    def __init__(self, *, status=None, detail=""):
+        super().__init__("CheapShark no longer lists this game.", status=status, detail=detail)
+
+
 def build_headers(contact_email=""):
     user_agent = f"{APP_NAME} ({contact_email})" if contact_email else APP_NAME
     return {"User-Agent": user_agent, "Accept": "application/json"}
@@ -168,20 +176,19 @@ def lookup_game(game_id):
     Returns {"id", "steam_app_id", "title", "thumbnail", "cheapest": {"price", "retail_price",
     "store_id", "deal_id"}}, where "cheapest" is the cheapest current deal across stores.
     """
-    no_longer_listed = "CheapShark no longer lists this game."
     try:
         data = request_json("CheapShark", "GET", f"{CHEAPSHARK_BASE}/games", params={"id": game_id})
     except ApiError as exc:
         if exc.status == 404:
-            raise ApiError(no_longer_listed, status=exc.status, detail=exc.detail) from exc
+            raise NotListed(status=exc.status, detail=exc.detail) from exc
         raise
     if data == []:
         # Unknown IDs normally get a 404 with this body; treat a 200 the same way.
-        raise ApiError(no_longer_listed, detail="empty response")
+        raise NotListed(detail="empty response")
     if not isinstance(data, dict):
         raise unexpected_format("CheapShark")
     if data.get("deals") == []:
-        raise ApiError(no_longer_listed, detail="no deals")
+        raise NotListed(detail="no deals")
     try:
         return parse_game_lookup(game_id, data)
     except (KeyError, TypeError, ValueError, AttributeError, InvalidOperation) as exc:

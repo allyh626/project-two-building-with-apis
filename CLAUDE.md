@@ -5,7 +5,7 @@ A Django web app where signed-in users keep a PC game wishlist, track prices acr
 ## Stack
 
 - Python 3.14, dependencies managed with **uv** (no pip, no Node toolchain).
-- Django with server-rendered templates, plus Django REST Framework for a JSON API under `/api/` (DRF is added in Phase 10; not installed yet).
+- Django with server-rendered templates, plus Django REST Framework for a JSON API under `/api/` (`games/api.py`, `games/serializers.py`, `games/api_urls.py`).
 - SQLite. Settings come from `.env` via python-dotenv (`.env.example` is committed with blank values).
 - Dates are stored in UTC and displayed in US Central time (`TIME_ZONE = "America/Chicago"`).
 - Tailwind CSS v4 + daisyUI 5, built locally with the standalone CLI through pytailwindcss. Never use a CDN.
@@ -24,6 +24,7 @@ A Django web app where signed-in users keep a PC game wishlist, track prices acr
 - All provider calls go through `request_json` and `ApiError` in `games/services.py` (`scripts/check_apis.py` imports them from there). Don't write another HTTP client.
 - Request timeouts: 10 seconds for CheapShark, 5 seconds for ITAD. ITAD's is shorter on purpose (a deviation from the PRD's 10), so a save that makes up to three ITAD calls can't stall on the optional provider.
 - `SECRET_KEY` is required: startup must fail with a clear error when it is missing from `.env`.
+- API conventions: session auth only (CSRF header on writes), `IsAuthenticated` everywhere, 10 per page (a bad or out-of-range `page` clamps like My games, via `games/pagination.py`). Updates save only the fields sent, and state changes only their own fields, so neither undoes the other. Provider failures reach DRF as `services.ApiError` and `games.api.exception_handler` turns them into 503 `{"detail"}`; `services.NotListed` (a dead CheapShark ID) is a 400 on `cheapshark_id` instead. State changes are the `obtain`/`unobtain` actions (409 when already in that state); a refresh within 15 minutes is a 429 with `Retry-After`. New API views need no `@login_required` but belong in `test_api.py`'s anonymous-access test.
 
 ## Provider terms
 
@@ -34,9 +35,9 @@ A Django web app where signed-in users keep a PC game wishlist, track prices acr
 ## Data rules
 
 - `SavedGame.game` uses `on_delete=PROTECT`. Games nobody has saved are kept with their price history.
-- A database check constraint (`saved_game_fields_match_state`), plus model validation (and the serializer in Phase 10), controls which fields each state may have: wishlist games always have a priority and nothing else; obtained games have no priority, always a completion status and obtained date, and an optional rating. Change state only through `mark_obtained()` / `mark_wishlist()`; each returns `False` and changes nothing when the game is already in that state.
+- A database check constraint (`saved_game_fields_match_state`), plus model validation (which `SavedGameSerializer.validate` reuses by calling `clean()` on a copy), controls which fields each state may have: wishlist games always have a priority and nothing else; obtained games have no priority, always a completion status and obtained date, and an optional rating. Change state only through `mark_obtained()` / `mark_wishlist()`; each returns `False` and changes nothing when the game is already in that state.
 - Collection names are unique per user, ignoring case (`unique_collection_name_per_user` on `Lower(name)`). `CollectionForm.clean_name` checks it, since the form has no user field. Deleting a collection removes only it and its links. The detail form offers only the owner's collections.
-- Ratings are 0.5–5.0 in half steps, checked by `validate_rating` in `games/models.py` (reuse it in the serializer).
+- Ratings are 0.5–5.0 in half steps, checked by `validate_rating` in `games/models.py` (the serializer picks it up from the model field).
 - A game can be refreshed at most once every 15 minutes. A new `PriceSnapshot` is saved only when the cheapest price changes (plus one when the game is first saved).
 - ITAD matching: Steam app ID lookup first, then a title search that accepts only an exact, case-insensitive title on a result of type `game`, and only when exactly one game has that title. No match leaves `itad_id` blank for a later retry.
 - Saved-game search, filters and sorts live in `filter_saved_games()` in `games/filtering.py` (reuse it in the API). Invalid query-string values are ignored, never errors. Near all-time low compares prices in whole cents (`price × 10 ≤ low × 11`), because SQLite stores decimals as floats. Every sort ends in `-pk` so pages are stable.

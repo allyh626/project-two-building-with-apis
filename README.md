@@ -27,6 +27,25 @@ Tailwind CSS v4 + daisyUI 5 are compiled locally (no CDN). The compiled file
 uv run tailwindcss -i assets/tailwind.css -o static/css/app.css --minify
 ```
 
+## JSON API
+
+A Django REST Framework API under `/api/` uses the same login session as the pages (log in
+at `/accounts/login/` first; write requests need the `X-CSRFToken` header). Open `/api/` in a
+browser for the browsable API. Lists are 10 per page (`?page=`).
+
+| Endpoint | Methods | Notes |
+|---|---|---|
+| `/api/saved-games/` | GET, POST | Same `tab`, `q`, filters and `sort` as My games. POST takes only `{"cheapshark_id": "82"}`. |
+| `/api/saved-games/<id>/` | GET, PATCH, PUT, DELETE | Update `priority`, `notes`, `collections`, `rating`, `completion_status`. |
+| `/api/saved-games/<id>/obtain/`, `/unobtain/` | POST | Change state (409 if already there). |
+| `/api/saved-games/<id>/refresh-price/` | POST | 429 with `Retry-After` within 15 minutes of the last refresh. |
+| `/api/saved-games/<id>/price-history/` | GET | Newest first. |
+| `/api/collections/`, `/api/collections/<id>/` | GET, POST, PATCH, PUT, DELETE | Names unique per user, ignoring case. |
+| `/api/search/?q=<title>` | GET | Live CheapShark search. |
+
+A CheapShark outage returns 503 with a readable `detail`; validation errors are 400, keyed by
+the field at fault.
+
 ## Checks
 
 ```powershell

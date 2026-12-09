@@ -28,6 +28,38 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-09 — Phase 10: DRF API (saved games, actions, price history, collections, live search; 503 for provider outages)
+
+### Prompts
+1. `/implement @prd/game-wishlist.md @plans/game-wishlist.md implement phase ten`
+2. yes those three are good for tdd *(approved 3 TDD behaviors: create from a CheapShark ID only with a field-named duplicate error; state and rating rules on update as 400s naming the field; CheapShark failure as 503 with `detail` and an ITAD-only failure still succeeding with a warning)*
+3. yes make it pass *(behavior 1 RED approved)*
+4. yes move on to behavior two
+5. yes make it pass *(behavior 2 RED approved)*
+6. yes move onto the last behavior
+7. yes *(behavior 3 RED approved, after the repairs described below)*
+
+### Summary
+- **Outcome:**
+  - Django REST Framework 3.18 added with uv. The API under `/api/` uses session auth only, `IsAuthenticated` and 10 per page. It lives in `games/api.py` (viewsets), `games/serializers.py`, `games/api_urls.py` and `games/pagination.py`.
+    - `/api/saved-games/`: the list runs through `filter_saved_games()`, so its results match My games. Create takes only `cheapshark_id` and goes through `wishlist.save_game`. Retrieve, PATCH/PUT and delete are supported. A dead ID is a 400 (new `services.NotListed`). An ITAD failure adds `warning` to the 201.
+    - Actions: `obtain` and `unobtain` (409 when already in that state), `refresh-price` (429 with `Retry-After` within 15 minutes; otherwise the game plus `changed` and `warnings`) and `price-history` (newest first).
+    - `/api/collections/` full CRUD, with names unique per user ignoring case. `/api/search/?q=` does a live search and marks each result with the user's saved game.
+    - `games.api.exception_handler` turns any `ApiError` into a 503 with the same plain `detail` the pages show.
+    - `SavedGameSerializer.validate` reuses `SavedGame.clean()` on a copy, so the state rules are written once.
+  - 73 new test cases in `games/tests/test_api.py`; 372 pass. Ruff passes. The README has an API table, CLAUDE.md records the API conventions, and the plan's Phase 10 boxes are ticked.
+- **Deviations:**
+  - All three proposed TDD behaviors and every RED test were approved as proposed.
+  - API-specific choices made without asking (recorded in CLAUDE.md): 409 for obtaining an already-obtained game, 429 with `Retry-After` for a too-soon refresh, and 400 on `cheapshark_id` (not 503) for a game CheapShark no longer lists.
+- **Sideways:**
+  - **Behavior 3 RED needed two test repairs** before it failed properly, with no change to what it checks. The ITAD case read `body["warning"]` and failed with a `KeyError`, so it now uses `.get()`. The shared `unexpected-shape-not-a-list` failure is a valid multi-game lookup answer, so for that case only create is checked (as `test_refresh.py` already does). The first repair attempt missed its anchor because Ruff had reformatted the decorator.
+  - **Code review (high) found three real bugs**, each fixed with a regression test:
+    - A refresh skipped after the provider calls could return two warnings, and unpacking exactly one crashed with a 500. The first warning is now `detail` and the rest are `warnings`.
+    - DRF returns 404 for `?page=abc` or `?page=99`, unlike My games. A pagination class now clamps the page like `Paginator.get_page`.
+    - A PATCH racing obtain/unobtain could write the old state back, because it saved every column. Updates now save only the fields sent, a constraint clash is a 409, and `mark_obtained()` / `mark_wishlist()` save only their own fields.
+  - **Circular import.** The pagination class was first put in `games/api.py`. DRF loads the default pagination class while the viewsets are being defined, so 70 tests failed on import. It moved to `games/pagination.py`.
+  - **Manual check.** The dev server was driven with two throwaway users, `p10_manual` and `p10_other`, against the real CheapShark and ITAD. Search, create, duplicate, dead ID, missing CSRF, state rules, the 15-minute 429, history, collections, obtain/unobtain, another user's 404s, 405, and the page clamp all checked out. The users and their data were deleted afterwards.
+
 ## 2026-12-09 — Phase 9: Search, filter, sort and paginate saved games (shared filter function, 10 per page, filters kept across pages and the detail round trip)
 
 ### Prompts
