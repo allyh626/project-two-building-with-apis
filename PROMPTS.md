@@ -28,6 +28,20 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Added REFLECTION.md (answers to the five project reflection questions) and pushed it
+
+### Prompts
+1. please update the prompts.md file with the reflection.md addition and push it to github
+
+### Summary
+- **Outcome:**
+  - `REFLECTION.md` was added. The user wrote it, answering five questions: why CheapShark + IsThereAnyDeal were chosen over other media APIs (such as IMDb), why the UI was prototyped first (login requirement, Browse as the main page), how the `scripts/api_client.py update` PATCH travels through the URLs, serializer and session auth, how My games search, filters, sorts and pages work (`games/filtering.py`, `games/views.py`), and how outdated requirements led to removing features by hand.
+  - The agent logged this entry and committed `REFLECTION.md` with `PROMPTS.md` on `main`, then pushed.
+- **Deviations:**
+  - None. The agent didn't edit or review the reflection text.
+- **Sideways:**
+  - **Uncommitted CLAUDE.md edits left out.** The working tree also held CLAUDE.md changes (listing `games/pagination.py`, the `CollectionSerializer.validate_name` check, and dropping the "reuse it in the API" note). No session log covers them, so they weren't included in this commit.
+
 ## 2026-12-10 — Explored the JSON API, built and documented a command-line API client script
 
 Session ran 2026-12-09 to 2026-12-10.
