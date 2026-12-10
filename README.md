@@ -46,6 +46,54 @@ browser for the browsable API. Lists are 10 per page (`?page=`).
 A CheapShark outage returns 503 with a readable `detail`; validation errors are 400, keyed by
 the field at fault.
 
+### API client script
+
+`scripts/api_client.py` uses the API from the command line, the way an outside program would.
+It has two commands:
+
+- `list` calls `GET /api/saved-games/` with query parameters and prints the matching games.
+- `update` changes one field (`notes`) of one saved game with `PATCH /api/saved-games/<id>/`,
+  printing the game before and after.
+
+**Credentials.** The script signs in with a GameWish account (create one at
+`/accounts/signup/` if needed). Set the username and password for the current PowerShell
+session, or leave them unset and the script asks for them (the password is never shown):
+
+```powershell
+$env:GAMEWISH_USERNAME = "your-username"
+$env:GAMEWISH_PASSWORD = "your-password"
+```
+
+These are ordinary environment variables, not `.env` settings: don't put your password in
+`.env` or any committed file. Clear them when you're done with
+`Remove-Item Env:GAMEWISH_USERNAME, Env:GAMEWISH_PASSWORD`. `--username` on the command line
+also works.
+
+**Running it.** Start the server in one terminal (`uv run python manage.py runserver`), then from
+the project root in another:
+
+```powershell
+# List: wishlist games, cheapest first (prints the URL requested and a table)
+uv run python scripts/api_client.py list --sort price
+
+# Update: replace 6 with an ID from the list (prints BEFORE, AFTER and what changed)
+uv run python scripts/api_client.py update 6 --notes "Wait for the summer sale"
+
+# Check the update: q also searches notes
+uv run python scripts/api_client.py list --q "summer sale"
+```
+
+`list` takes `--tab`, `--q`, `--sort`, `--priority`, `--on-sale`, `--near-low`, `--status`,
+`--min-rating`, `--collection` and `--page` (see `--help`). Put `--raw` before the command to
+print the full JSON, and `--base-url` to use a server other than `http://127.0.0.1:8000`.
+
+**How it authenticates.** The API accepts only session login, so the script logs in like a
+browser: it loads `/accounts/login/` for Django's `csrftoken` cookie, posts the username,
+password and token to the login form, and keeps the resulting `sessionid` cookie in a
+`requests.Session` for the API calls. The `PATCH` also sends the CSRF token in the
+`X-CSRFToken` header. A bad login, a stopped server or an API error prints one line and exits
+with code 1.
+
 ## Checks
 
 ```powershell
