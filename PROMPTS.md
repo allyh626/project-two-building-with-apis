@@ -28,6 +28,37 @@ Each entry has this shape:
     - **Deviations:** recommendations overridden, follow-up questions asked
     - **Sideways:** failures, wrong turns, and how they were caught
 
+## 2026-12-10 — Explored the JSON API, built and documented a command-line API client script
+
+Session ran 2026-12-09 to 2026-12-10.
+
+### Prompts
+1. Show me the API endpoints in my project in table format. Choose a list endpoint and a related detail endpoint for me to open in the browser. Explain any authentication needed and give me the URLs for viewing JSON.
+2. can you give me a supported query parameter to add to the list url and walk me through how this would be done
+3. okay thank you can you give me the endpoint i was just inspecting for item with id 6
+4. Walk me through the api/saved-games/6/?format=json endpoint. Show me the associated model, serializer, and view
+5. *(pasted, with no message of its own)* Create a Python script in the scripts/ directory that consumes my projects API. The script should have two behaviors: 1. Call one list endpoint with query parameters and print the results. 2. Call one update endpoint that updates one field through the API. Print the before and after results.
+6. cna you give me the prompts to run the script from the project root and ensure both behaviors of the script are performed
+7. okay ive verified the correspondence bet3ween the api list and the browser, how does the script authenticate to the django application?
+8. can you add the scripts run instructions and credential setup to the project docum3entation and update PROMPTS.md with the session log?
+
+### Summary
+- **Outcome:**
+  - The agent explained the API: a table of all endpoints, `/api/saved-games/` and `/api/saved-games/<id>/` as the list/detail pair, session login, and `?format=json` URLs.
+  - It walked through `?sort=price` on the list (how `filter_saved_games()` reads it, and that invalid values are ignored) and through the detail endpoint's route, viewset, `SavedGame`/`Game` models and nested serializers.
+  - It added `scripts/api_client.py`. `list` calls `GET /api/saved-games/` with query parameters and prints a table. `update` sends `PATCH` for `notes` on one saved game and prints it before and after, reading it again to show the change was saved. The script logs in through `/accounts/login/` (CSRF cookie, form post, `sessionid` cookie) and sends `X-CSRFToken` on the PATCH. Credentials come from `GAMEWISH_USERNAME`/`GAMEWISH_PASSWORD` or a prompt.
+  - The agent tested the script against a scratch copy of the database with a temporary user, on port 8765: list, update, a 404 for another user's game, a wrong password and a stopped server. The real `db.sqlite3` wasn't touched, and the scratch files were deleted.
+  - The user ran both behaviors and confirmed the API list matched the browser.
+  - It added an "API client script" section to `README.md` (credentials, run commands, how authentication works). Nothing was committed.
+- **Deviations:**
+  - The agent chose `notes` as the field to update (valid in both states, so it can't break the state rules) and `sort=price` as the example query parameter. The user didn't ask for other choices.
+  - Follow-up questions: the detail URL for ID 6, PowerShell commands to run both behaviors, and how the script authenticates.
+- **Sideways:**
+  - **Formatting.** `ruff format --check` failed twice on the new script (argparse lines, then the table row after an edit). Fixed with `ruff format` each time.
+  - **Price column.** The first test run printed prices as `$   4.99`. The agent fixed it before handing the script over.
+  - **Pylance warning.** VS Code reported `Import "requests" could not be resolved` because it uses the parent `CIDM3312\.venv`, not the project's `.venv`. `uv run` is unaffected. The fix is to select the project interpreter in VS Code.
+  - **Not the shared request helper.** The script uses `requests` directly, not `request_json` from `games/services.py`. That helper sends separate requests with no shared cookies, so it can't keep a login session, and CLAUDE.md reserves it for provider calls.
+
 ## 2026-12-09 — Phase 10: DRF API (saved games, actions, price history, collections, live search; 503 for provider outages)
 
 ### Prompts
